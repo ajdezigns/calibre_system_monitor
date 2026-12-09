@@ -41,7 +41,7 @@ _SERIF = "Cinzel,'Trajan Pro',Georgia,'Times New Roman',serif"
 _SANS = "Montserrat,'Helvetica Neue',Helvetica,Arial,sans-serif"
 
 _CSS = (
-    f"body{{font-family:{_SANS};color:{NAVY};background:{PAPER};margin:0;padding:24px 12px}}"
+    f"body{{font-family:{_SANS};color:{NAVY};background:{PAPER};margin:0;padding:24px 12px;-webkit-text-size-adjust:100%;text-size-adjust:100%}}"
     ".wrap{max-width:860px;margin:0 auto}"
     f".brand{{background:{NAVY};border-radius:14px 14px 0 0;padding:22px 28px;border-bottom:3px solid {GOLD}}}"
     f".brand .w1{{font-family:{_SERIF};font-weight:700;font-size:24px;letter-spacing:4px;color:{GOLD}}}"
@@ -55,14 +55,19 @@ _CSS = (
     f".note{{background:#FBF4E4;border-left:3px solid {GOLD};color:{NAVY};font-size:13px;padding:10px 12px;margin:10px 0 4px}}"
     f".where{{font-size:14px;margin:0 0 4px;color:{NAVY}}}.where a{{color:{GOLD_DEEP};font-weight:600;text-decoration:none}}"
     "table{border-collapse:collapse;width:100%;font-size:13px}"
-    f"th,td{{text-align:left;padding:7px 8px;border-bottom:1px solid {LINE};vertical-align:top}}"
+    f"th,td{{text-align:left;padding:7px 8px;border-bottom:1px solid {LINE};vertical-align:top;"
+    "overflow-wrap:break-word}"
+    "th,.tiles td{overflow-wrap:normal}.path{word-break:break-all}"
     f"th{{color:{SLATE};font-weight:600;font-size:11px;letter-spacing:1px;text-transform:uppercase}}"
     ".tiles{table-layout:fixed;margin-top:6px}"
     ".tiles td{border:0;text-align:center;vertical-align:top;padding:10px 2px;width:20%}"
     f".n{{font-family:{_SERIF};font-size:28px;font-weight:700}}.bad{{color:{BRICK}}}.ok{{color:{GOLD}}}"
     f".tiles .muted{{font-size:10px;line-height:1.35;letter-spacing:.6px;text-transform:uppercase}}"
-    "@media (max-width:480px){.n{font-size:22px}.tiles .muted{font-size:8.5px;letter-spacing:.2px}}"
-    f"code{{font-size:12px;color:{NAVY_RAISED}}}"
+    "@media (max-width:480px){.n{font-size:22px}.tiles .muted{font-size:8px;letter-spacing:0}}"
+    f"code{{font-size:12px;color:{NAVY_RAISED};word-break:break-all}}"
+    ".card{overflow:hidden}"
+    "@media (max-width:480px){.card{padding:16px 12px}th,td{padding:6px 4px;font-size:12px}"
+    "th{font-size:9.5px;letter-spacing:.4px}code{font-size:11px}.tiles td{padding:8px 0}}"
     f"ul{{margin:0;padding-left:20px}}li{{margin:3px 0}}"
     f".foot{{text-align:center;color:{SLATE};font-size:11px;letter-spacing:2px;padding:8px 0 4px}}"
     f".foot b{{font-family:{_SERIF};color:{GOLD_DEEP};letter-spacing:3px}}"
@@ -177,7 +182,7 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
         [[
             f"<code>{e(m['entity_id'])}</code>",
             e(m.get("status") or "-"),
-            e(", ".join(m.get("used_in", [])[:5])),
+            '<span class="path">' + "<br>".join(e(u) for u in m.get("used_in", [])[:5]) + "</span>",
         ] for m in missing[:MAX_ROWS]],
         len(missing),
     )))
@@ -185,7 +190,7 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
     actions = report["missing_actions"]
     parts.append(_section("Missing actions in config", len(actions), _table(
         ["Action", "Used in"],
-        [[f"<code>{e(m['action'])}</code>", e(", ".join(m.get("used_in", [])[:5]))] for m in actions[:MAX_ROWS]],
+        [[f"<code>{e(m['action'])}</code>", '<span class="path">' + "<br>".join(e(u) for u in m.get("used_in", [])[:5]) + "</span>"] for m in actions[:MAX_ROWS]],
         len(actions),
     )))
 
