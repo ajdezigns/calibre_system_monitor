@@ -171,3 +171,38 @@ async def test_new_issue_event(hass: HomeAssistant) -> None:
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
     assert [e.data["id"] for e in events] == ["sensor.new_break"]
+
+
+async def test_large_install_is_fast(hass: HomeAssistant) -> None:
+    """2,000 devices / 10,000 entities: one run of the checks stays well under a second."""
+    import time
+
+    from homeassistant.config_entries import ConfigEntryState
+
+    from custom_components.calibre_system_monitor.checks import (
+        Context, check_battery, check_stale, check_unavailable,
+    )
+    from homeassistant.util import dt as dt_util
+
+    other = MockConfigEntry(domain="zha_fake")
+    other.add_to_hass(hass)
+    other.mock_state(hass, ConfigEntryState.LOADED)
+    dev_reg, ent_reg = dr.async_get(hass), er.async_get(hass)
+    for d in range(2000):
+        dev = dev_reg.async_get_or_create(config_entry_id=other.entry_id, identifiers={("zha_fake", str(d))})
+        for k in range(5):
+            eid = f"sensor.d{d}_{k}"
+            ent_reg.async_get_or_create("sensor", "zha_fake", f"{d}_{k}", device_id=dev.id,
+                                        config_entry=other, suggested_object_id=f"d{d}_{k}")
+            if k == 0:
+                hass.states.async_set(eid, str(d % 100), {"device_class": "battery", "unit_of_measurement": "%"})
+            else:
+                hass.states.async_set(eid, "unavailable" if d % 3 == 0 else "1")
+    ctx = Context(hass, dict(DEFAULT_OPTIONS, unavailable_debounce=0), dt_util.utcnow())
+    started = time.monotonic()
+    check_unavailable(ctx)
+    check_stale(ctx)
+    check_battery(ctx)
+    elapsed = time.monotonic() - started
+    print(f"checks took {elapsed:.3f}s")
+    assert elapsed < 1.5

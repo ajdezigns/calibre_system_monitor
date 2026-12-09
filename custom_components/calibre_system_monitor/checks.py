@@ -54,6 +54,27 @@ from .const import (
 )
 
 ATTR_BATTERY_LEVEL = "battery_level"
+_MISSING = object()
+
+
+def device_entry_id(device: dr.DeviceEntry) -> str | None:
+    """The device's config entry, without touching deprecated attributes.
+
+    Home Assistant 2026.12 replaced `primary_config_entry` with
+    `config_entry_id`; reading the old one runs a costly deprecation check.
+    """
+    value = getattr(device, "config_entry_id", _MISSING)
+    if value is _MISSING:
+        return device.primary_config_entry
+    return value
+
+
+def all_devices(dev_reg: dr.DeviceRegistry) -> list[dr.DeviceEntry]:
+    """All devices; works with old (mapping) and new (iterable) registries."""
+    items = list(dev_reg.devices)
+    if items and isinstance(items[0], str):  # older HA: iterating gives ids
+        return [d for i in items if (d := dev_reg.async_get(i))]
+    return items
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -111,8 +132,8 @@ class Context:
             return True
         if device.area_id and device.area_id in self.exclude_areas:
             return True
-        if device.primary_config_entry:
-            ce = self.hass.config_entries.async_get_entry(device.primary_config_entry)
+        if entry_id := device_entry_id(device):
+            ce = self.hass.config_entries.async_get_entry(entry_id)
             if ce and ce.domain in self.exclude_integrations:
                 return True
         return False
@@ -228,7 +249,8 @@ def _offline_devices(ctx: Context, unavailable: list[dict]) -> list[dict]:
 
 def _own_entity_ids(ctx: Context, device: dr.DeviceEntry) -> set[str]:
     """Enabled entities that belong to the device's own integration."""
-    ce = ctx.hass.config_entries.async_get_entry(device.primary_config_entry) if device.primary_config_entry else None
+    entry_id = device_entry_id(device)
+    ce = ctx.hass.config_entries.async_get_entry(entry_id) if entry_id else None
     result = set()
     for entry in er.async_entries_for_device(ctx.ent_reg, device.id):
         if entry.disabled_by:
@@ -265,10 +287,11 @@ def check_stale(ctx: Context) -> list[dict]:
     tiers = [t for t in tiers if t[1] and t[2]]
 
     results: list[dict] = []
-    for device in ctx.dev_reg.devices.values():
-        if device.disabled_by or not device.primary_config_entry:
+    for device in all_devices(ctx.dev_reg):
+        entry_id = device_entry_id(device)
+        if device.disabled_by or not entry_id:
             continue
-        ce = ctx.hass.config_entries.async_get_entry(device.primary_config_entry)
+        ce = ctx.hass.config_entries.async_get_entry(entry_id)
         if ce is None or ce.state is not ConfigEntryState.LOADED:
             continue
         if ctx.device_excluded(device, extra_excl):

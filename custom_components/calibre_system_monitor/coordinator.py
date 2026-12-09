@@ -6,6 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import logging
+import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -149,6 +150,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
                 await self._run_scan(now)
             self._force_scan = False
 
+        started = time.monotonic()
         ctx = Context(self.hass, o, now)
         if o[CONF_UNAVAILABLE_ENABLED]:
             data.unavailable, data.offline_devices = check_unavailable(ctx)
@@ -160,6 +162,12 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             self._evaluate_scan(ctx, data)
 
         self._fire_new_issue_events(data)
+        elapsed = time.monotonic() - started
+        if elapsed > 1:
+            _LOGGER.warning(
+                "Checks took %.1f s; consider a longer check interval or more exclusions",
+                elapsed,
+            )
         return data
 
     async def _run_scan(self, now: datetime) -> None:
