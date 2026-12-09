@@ -211,11 +211,24 @@ class SystemMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
         return SystemMonitorOptionsFlow()
 
 
+SECTION_NAMES = {
+    "general": "Exclusions and timing",
+    "optin": "Opt-in integrations",
+    "unavailable": "Unavailable entities",
+    "stale": "Stale devices",
+    "battery": "Low batteries",
+    "config_scan": "Configuration scan",
+    "report": "Report e-mail",
+    "email": "E-mail server",
+}
+
+
 class SystemMonitorOptionsFlow(OptionsFlowWithReload):
     """A menu with one page per check."""
 
     def __init__(self) -> None:
         self._options: dict[str, Any] | None = None
+        self._changed: list[str] = []  # sections with unsaved changes
 
     @property
     def opts(self) -> dict[str, Any]:
@@ -224,13 +237,25 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
         return self._options
 
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
+        pending = (
+            "**Unsaved changes:** " + ", ".join(SECTION_NAMES[s] for s in self._changed) + "."
+            if self._changed
+            else "No unsaved changes."
+        )
         return self.async_show_menu(
             step_id="init",
-            menu_options=["general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "email", "save"],
+            menu_options=[
+                "general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "email",
+                "save", "discard",
+            ],
+            description_placeholders={"pending": pending},
         )
 
     async def async_step_save(self, user_input=None) -> ConfigFlowResult:
         return self.async_create_entry(data=self.opts)
+
+    async def async_step_discard(self, user_input=None) -> ConfigFlowResult:
+        return self.async_abort(reason="discarded")
 
     async def _page(self, step_id: str, schema: dict, user_input) -> ConfigFlowResult:
         if user_input is not None:
@@ -239,6 +264,8 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                 name = key.schema if hasattr(key, "schema") else key
                 if isinstance(DEFAULT_OPTIONS.get(name), list) and name not in user_input:
                     user_input[name] = []
+            if any(self.opts.get(k) != v for k, v in user_input.items()) and step_id not in self._changed:
+                self._changed.append(step_id)
             self.opts.update(user_input)
             return await self.async_step_init()
         return self.async_show_form(
@@ -369,7 +396,9 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
         )
 
     async def async_step_email(self, user_input=None) -> ConfigFlowResult:
-        if user_input is not None:
+        login_keys = (CONF_SMTP_HOST, CONF_SMTP_PORT, CONF_SMTP_ENCRYPTION, CONF_SMTP_USERNAME, CONF_SMTP_PASSWORD)
+        # Only test the login when it changed, so "Back to menu" without edits is instant.
+        if user_input is not None and any(user_input.get(k) != self.opts.get(k) for k in login_keys if k in user_input):
             errors = await _email_errors(self.hass, {**self.opts, **user_input})
             if errors:
                 return self.async_show_form(

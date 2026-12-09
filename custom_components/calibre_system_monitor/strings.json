@@ -58,8 +58,10 @@
           "config_scan": "Configuration scan",
           "save": "Save and close",
           "report": "Report e-mail (daily / as needed)",
-          "email": "E-mail server (Brevo / SMTP)"
-        }
+          "email": "E-mail server (Brevo / SMTP)",
+          "discard": "Close without saving"
+        },
+        "description": "Open a section, change what you need and press **Back to menu**. Changes are kept while you move between sections and are saved only with **Save and close**. Close without saving (or the X) discards them.\n\n{pending}"
       },
       "general": {
         "title": "Exclusions and timing",
@@ -80,7 +82,8 @@
           "exclude_integrations": "Integration domains, for example mobile_app.",
           "startup_delay": "Wait this long after Home Assistant starts before checking, so integrations can come up.",
           "update_interval": "How often the unavailable, stale and battery checks run."
-        }
+        },
+        "submit": "Back to menu"
       },
       "unavailable": {
         "title": "Unavailable entities",
@@ -106,7 +109,8 @@
           "unknown_ignore_domains": "For example update: firmware entities often stay unknown until a check has run.",
           "unknown_ignore_integrations": "For example environment_canada: weather values such as humidex or wind chill are unknown when they don't apply. Unavailable is still reported."
         },
-        "description": "When every entity of a device is unavailable, the device is listed once under Offline devices instead of listing each of its entities."
+        "description": "When every entity of a device is unavailable, the device is listed once under Offline devices instead of listing each of its entities.",
+        "submit": "Back to menu"
       },
       "stale": {
         "title": "Stale devices",
@@ -124,7 +128,8 @@
         },
         "data_description": {
           "stale_battery_hours": "Any device with a battery sensor is checked against this limit. 0 turns it off."
-        }
+        },
+        "submit": "Back to menu"
       },
       "battery": {
         "title": "Low batteries",
@@ -141,7 +146,8 @@
           "battery_include_attribute": "For older integrations that report battery as an attribute instead of a sensor.",
           "battery_exclude_entities": "For example phones, tablets or a UPS you don't want to hear about."
         },
-        "description": "One battery is reported per device: the Battery Notes battery when there is one, otherwise the device's own battery entity."
+        "description": "One battery is reported per device: the Battery Notes battery when there is one, otherwise the device's own battery entity.",
+        "submit": "Back to menu"
       },
       "config_scan": {
         "title": "Configuration scan",
@@ -155,7 +161,8 @@
         },
         "data_description": {
           "scan_ignored_files": "Paths relative to the config folder; wildcards allowed, for example packages/old_*.yaml."
-        }
+        },
+        "submit": "Back to menu"
       },
       "optin": {
         "title": "Opt-in integrations",
@@ -170,7 +177,8 @@
           "optin_integrations": "Integration domains, for example mqtt. Leave empty to check every integration normally.",
           "optin_dashboard_auto": "A device is included when any of its entities appears on a dashboard. Dashboards are re-read with the configuration scan, or when you press Scan now.",
           "optin_include_entities": "Including an entity also includes its device."
-        }
+        },
+        "submit": "Back to menu"
       },
       "report": {
         "title": "Report e-mail",
@@ -194,7 +202,8 @@
           "report_min_gap_hours": "New issues found sooner wait and go out together in the next report.",
           "report_html": "Turn off for push notifications: they then get a short summary.",
           "instance_name": "Shown in the subject and at the top of every report, so you can tell sites apart. Leave empty to use the home name from Settings → System → General."
-        }
+        },
+        "submit": "Back to menu"
       },
       "email": {
         "title": "E-mail server",
@@ -214,7 +223,8 @@
           "smtp_port": "Brevo: 587 with STARTTLS (or 465 with TLS).",
           "smtp_sender": "Must be verified in Brevo. Leave empty to use the username.",
           "smtp_recipients": "One or more addresses."
-        }
+        },
+        "submit": "Back to menu"
       }
     },
     "error": {
@@ -222,6 +232,9 @@
       "invalid_auth": "The e-mail server rejected the username or password (SMTP key).",
       "password_required": "Enter the password (SMTP key) for this username.",
       "recipients_required": "Enter at least one address to send the report to."
+    },
+    "abort": {
+      "discarded": "Closed without saving. No settings were changed."
     }
   },
   "entity": {

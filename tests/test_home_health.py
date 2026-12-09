@@ -620,3 +620,37 @@ async def test_report_notes_restart_grace(hass: HomeAssistant, freezer: FrozenDa
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert len(calls) == 1
+
+
+async def test_options_back_and_discard(hass: HomeAssistant) -> None:
+    from unittest.mock import patch
+
+    await _setup(hass, scan_enabled=False, smtp_username="login@x", smtp_password="key", smtp_recipients=["a@b.c"])
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    before = dict(entry.options)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["description_placeholders"]["pending"] == "No unsaved changes."
+    assert "discard" in result["menu_options"]
+
+    # Going back from the e-mail page without edits does not test the login.
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "email"})
+    page = {k: entry.options[k] for k in ("smtp_host", "smtp_port", "smtp_encryption", "smtp_username",
+                                         "smtp_password", "smtp_recipients")}
+    with patch("custom_components.calibre_system_monitor.report_mail._check_login") as check:
+        result = await hass.config_entries.options.async_configure(result["flow_id"], page)
+    check.assert_not_called()
+    assert result["type"] is FlowResultType.MENU
+    assert result["description_placeholders"]["pending"] == "No unsaved changes."
+
+    # A change is listed, then thrown away by "Close without saving".
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "battery"})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"battery_enabled": True, "battery_threshold": 40, "battery_include_binary": True,
+         "battery_include_attribute": True},
+    )
+    assert result["description_placeholders"]["pending"] == "**Unsaved changes:** Low batteries."
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "discard"})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "discarded"
+    assert dict(entry.options) == before
