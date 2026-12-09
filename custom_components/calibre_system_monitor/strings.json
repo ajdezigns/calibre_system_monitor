@@ -23,6 +23,7 @@
         "title": "System Monitor options",
         "menu_options": {
           "general": "Exclusions and timing (all checks)",
+          "optin": "Opt-in integrations (MQTT)",
           "unavailable": "Unavailable entities",
           "stale": "Stale devices (stopped reporting)",
           "battery": "Low batteries",
@@ -100,7 +101,8 @@
           "battery_threshold": "A battery below this percentage is reported.",
           "battery_include_attribute": "For older integrations that report battery as an attribute instead of a sensor.",
           "battery_exclude_entities": "For example phones, tablets or a UPS you don't want to hear about."
-        }
+        },
+        "description": "One battery is reported per device: the Battery Notes battery when there is one, otherwise the device's own battery entity."
       },
       "config_scan": {
         "title": "Configuration scan",
@@ -114,6 +116,21 @@
         },
         "data_description": {
           "scan_ignored_files": "Paths relative to the config folder; wildcards allowed, for example packages/old_*.yaml."
+        }
+      },
+      "optin": {
+        "title": "Opt-in integrations",
+        "description": "Integrations that discover lots of devices you don't own (for example MQTT with rtl_433, Govee2MQTT) are ignored by every check, except for the devices and entities you include here and, optionally, anything shown on a dashboard.",
+        "data": {
+          "optin_integrations": "Opt-in integrations",
+          "optin_dashboard_auto": "Include devices shown on a dashboard",
+          "optin_include_devices": "Always include these devices",
+          "optin_include_entities": "Always include these entities"
+        },
+        "data_description": {
+          "optin_integrations": "Integration domains, for example mqtt. Leave empty to check every integration normally.",
+          "optin_dashboard_auto": "A device is included when any of its entities appears on a dashboard. Dashboards are re-read with the configuration scan, or when you press Scan now.",
+          "optin_include_entities": "Including an entity also includes its device."
         }
       }
     }

@@ -42,6 +42,9 @@ from .const import (
     CONF_IGNORE_LABELS,
     CONF_INCLUDE_DIAGNOSTIC,
     CONF_INCLUDE_UNKNOWN,
+    CONF_OPTIN_DEVICES,
+    CONF_OPTIN_ENTITIES,
+    CONF_OPTIN_INTEGRATIONS,
     CONF_STALE_BATTERY_HOURS,
     CONF_STARTUP_GRACE,
     CONF_STALE_EXCLUDE_DEVICES,
@@ -90,6 +93,7 @@ class Context:
     options: dict[str, Any]
     now: datetime
     started: datetime | None = None  # when Home Assistant finished starting
+    dashboard_entities: frozenset[str] = frozenset()  # entity ids shown on dashboards
 
     def __post_init__(self) -> None:
         self.ent_reg = er.async_get(self.hass)
@@ -102,6 +106,38 @@ class Context:
         self.exclude_devices = set(o.get(CONF_EXCLUDE_DEVICES, []))
         self.exclude_areas = set(o.get(CONF_EXCLUDE_AREAS, []))
         self.exclude_integrations = set(o.get(CONF_EXCLUDE_INTEGRATIONS, []))
+        self.optin_integrations = set(o.get(CONF_OPTIN_INTEGRATIONS, []))
+        self.optin_entities = set(o.get(CONF_OPTIN_ENTITIES, [])) | set(self.dashboard_entities)
+        self.optin_devices = set(o.get(CONF_OPTIN_DEVICES, []))
+        for entity_id in self.optin_entities:
+            if (reg := self.ent_reg.async_get(entity_id)) and reg.device_id:
+                self.optin_devices.add(reg.device_id)
+        self._device_domain: dict[str, str | None] = {}
+
+    def device_domain(self, device: dr.DeviceEntry) -> str | None:
+        """Integration domain of the device's own config entry (cached)."""
+        if device.id not in self._device_domain:
+            domain = None
+            if entry_id := device_entry_id(device):
+                if ce := self.hass.config_entries.async_get_entry(entry_id):
+                    domain = ce.domain
+            self._device_domain[device.id] = domain
+        return self._device_domain[device.id]
+
+    def optin_skipped(
+        self, entity_id: str | None, entry: er.RegistryEntry | None, device: dr.DeviceEntry | None
+    ) -> bool:
+        """True if this belongs to an opt-in integration and was not opted in."""
+        if not self.optin_integrations:
+            return False
+        is_optin = (entry is not None and entry.platform in self.optin_integrations) or (
+            device is not None and self.device_domain(device) in self.optin_integrations
+        )
+        if not is_optin:
+            return False
+        if entity_id and entity_id in self.optin_entities:
+            return False
+        return not (device is not None and device.id in self.optin_devices)
 
     # ---- lookups -------------------------------------------------------
     def entry(self, entity_id: str) -> er.RegistryEntry | None:
@@ -134,11 +170,9 @@ class Context:
             return True
         if device.area_id and device.area_id in self.exclude_areas:
             return True
-        if entry_id := device_entry_id(device):
-            ce = self.hass.config_entries.async_get_entry(entry_id)
-            if ce and ce.domain in self.exclude_integrations:
-                return True
-        return False
+        if self.device_domain(device) in self.exclude_integrations:
+            return True
+        return self.optin_skipped(None, None, device)
 
     def entity_excluded(
         self,
@@ -161,6 +195,8 @@ class Context:
                 return True
             if entry.area_id and entry.area_id in self.exclude_areas:
                 return True
+        if self.optin_skipped(entity_id, entry, device):
+            return True
         return self.device_excluded(device, extra_devices)
 
     def describe(self, state: State, entry: er.RegistryEntry | None, device: dr.DeviceEntry | None) -> dict[str, Any]:
@@ -383,7 +419,35 @@ def _battery_type(ctx: Context, device: dr.DeviceEntry | None) -> str | None:
     return None
 
 
+def _battery_candidate(state: State, include_binary: bool, include_attr: bool) -> tuple[int, float | None] | None:
+    """Return (rank, level) if this state is a battery reading, else None.
+
+    Rank orders the sources for one device (lower wins):
+      0 Battery Notes percentage   1 Battery Notes "low" flag
+      2 device's own percentage    3 device's own "low" flag   4 battery_level attribute
+    """
+    dc = state.attributes.get(ATTR_DEVICE_CLASS)
+    if state.domain == "sensor" and dc == SensorDeviceClass.BATTERY:
+        if state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) != PERCENTAGE:
+            return None
+        try:
+            return 2, float(state.state)
+        except ValueError:
+            return None
+    if state.domain == "binary_sensor" and dc == "battery" and include_binary:
+        if state.state not in (STATE_ON, "off"):
+            return None
+        return 3, None
+    if include_attr and ATTR_BATTERY_LEVEL in state.attributes:
+        try:
+            return 4, float(state.attributes[ATTR_BATTERY_LEVEL])
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
 def check_battery(ctx: Context) -> list[dict]:
+    """One battery per device: Battery Notes first, else the device's own."""
     o = ctx.options
     threshold = float(o.get(CONF_BATTERY_THRESHOLD, 10))
     include_binary = o.get(CONF_BATTERY_INCLUDE_BINARY, True)
@@ -391,68 +455,36 @@ def check_battery(ctx: Context) -> list[dict]:
     extra_entities = set(o.get(CONF_BATTERY_EXCLUDE_ENTITIES, []))
     extra_devices = set(o.get(CONF_BATTERY_EXCLUDE_DEVICES, []))
 
-    found: dict[str, dict] = {}  # keyed by device id (or entity id if no device)
-    devices_with_sensor: set[str] = set()
-    attr_candidates: list[tuple[State, float]] = []
-
+    # key (device id, or entity id without a device) -> (rank, level, state, entry)
+    best: dict[str, tuple[int, float | None, State, er.RegistryEntry | None]] = {}
     for state in ctx.hass.states.async_all():
-        dc = state.attributes.get(ATTR_DEVICE_CLASS)
-        level: float | None = None
-        is_low = False
-
-        if state.domain == "sensor" and dc == SensorDeviceClass.BATTERY:
-            if state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) != PERCENTAGE:
-                continue
-            try:
-                level = float(state.state)
-            except ValueError:
-                continue
-            entry = ctx.entry(state.entity_id)
-            if entry and entry.device_id:
-                devices_with_sensor.add(entry.device_id)
-            is_low = 0 <= level < threshold
-        elif state.domain == "binary_sensor" and dc == "battery":
-            if not include_binary:
-                continue
-            is_low = state.state == STATE_ON
-        elif include_attr and ATTR_BATTERY_LEVEL in state.attributes:
-            try:
-                attr_candidates.append((state, float(state.attributes[ATTR_BATTERY_LEVEL])))
-            except (TypeError, ValueError):
-                pass
+        cand = _battery_candidate(state, include_binary, include_attr)
+        if cand is None:
             continue
-        else:
-            continue
+        rank, level = cand
+        entry = ctx.entry(state.entity_id)
+        if entry is not None and entry.platform == "battery_notes" and rank in (2, 3):
+            rank -= 2  # Battery Notes wins over the device's own entity
+        key = entry.device_id if entry and entry.device_id else state.entity_id
+        current = best.get(key)
+        if current is None or rank < current[0]:
+            best[key] = (rank, level, state, entry)
 
+    results: list[dict] = []
+    for rank, level, state, entry in best.values():
+        is_low = state.state == STATE_ON if rank in (1, 3) else (level is not None and 0 <= level < threshold)
         if not is_low:
             continue
-        _add_battery(ctx, found, state, level, extra_entities, extra_devices)
+        device = ctx.device(entry.device_id if entry else None)
+        if ctx.entity_excluded(state.entity_id, entry, device, extra_entities, extra_devices):
+            continue
+        item = ctx.describe(state, entry, device)
+        item["level"] = level
+        item["source"] = "battery_notes" if rank in (0, 1) else "device"
+        item["since"] = _iso(state.last_changed)
+        if bt := _battery_type(ctx, device):
+            item["battery_type"] = bt
+        results.append(item)
 
-    for state, level in attr_candidates:
-        entry = ctx.entry(state.entity_id)
-        if entry and entry.device_id in devices_with_sensor:
-            continue  # the device's battery sensor is authoritative
-        if 0 <= level < threshold:
-            _add_battery(ctx, found, state, level, extra_entities, extra_devices)
-
-    results = list(found.values())
     results.sort(key=lambda i: (i["level"] is None, i["level"] if i["level"] is not None else 0))
     return results
-
-
-def _add_battery(ctx, found, state, level, extra_entities, extra_devices) -> None:
-    entry = ctx.entry(state.entity_id)
-    device = ctx.device(entry.device_id if entry else None)
-    if ctx.entity_excluded(state.entity_id, entry, device, extra_entities, extra_devices):
-        return
-    key = device.id if device else state.entity_id
-    existing = found.get(key)
-    # Prefer a numeric reading over a binary "low" flag for the same device.
-    if existing and (existing["level"] is not None or level is None):
-        return
-    item = ctx.describe(state, entry, device)
-    item["level"] = level
-    item["since"] = _iso(state.last_changed)
-    if bt := _battery_type(ctx, device):
-        item["battery_type"] = bt
-    found[key] = item

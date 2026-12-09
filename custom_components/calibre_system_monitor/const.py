@@ -29,6 +29,14 @@ CONF_EXCLUDE_INTEGRATIONS: Final = "exclude_integrations"
 CONF_STARTUP_DELAY: Final = "startup_delay"
 CONF_UPDATE_INTERVAL: Final = "update_interval"
 
+# ---- Opt-in integrations (e.g. MQTT) ----
+# Entities and devices from these integrations are only checked when they are
+# on the include lists, or (optionally) appear on a dashboard.
+CONF_OPTIN_INTEGRATIONS: Final = "optin_integrations"
+CONF_OPTIN_DEVICES: Final = "optin_include_devices"
+CONF_OPTIN_ENTITIES: Final = "optin_include_entities"
+CONF_OPTIN_DASHBOARDS: Final = "optin_dashboard_auto"
+
 # ---- Unavailable check ----
 CONF_UNAVAILABLE_ENABLED: Final = "unavailable_enabled"
 CONF_INCLUDE_UNKNOWN: Final = "include_unknown"
@@ -98,6 +106,11 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_EXCLUDE_INTEGRATIONS: [],
     CONF_STARTUP_DELAY: 120,
     CONF_UPDATE_INTERVAL: 60,
+    # opt-in integrations
+    CONF_OPTIN_INTEGRATIONS: ["mqtt"],
+    CONF_OPTIN_DEVICES: [],
+    CONF_OPTIN_ENTITIES: [],
+    CONF_OPTIN_DASHBOARDS: True,
     # unavailable
     CONF_UNAVAILABLE_ENABLED: True,
     CONF_INCLUDE_UNKNOWN: True,

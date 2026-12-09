@@ -48,6 +48,10 @@ from .const import (
     CONF_IGNORE_LABELS,
     CONF_INCLUDE_DIAGNOSTIC,
     CONF_INCLUDE_UNKNOWN,
+    CONF_OPTIN_DASHBOARDS,
+    CONF_OPTIN_DEVICES,
+    CONF_OPTIN_ENTITIES,
+    CONF_OPTIN_INTEGRATIONS,
     CONF_SCAN_DASHBOARDS,
     CONF_SCAN_ENABLED,
     CONF_SCAN_IGNORED_FILES,
@@ -140,7 +144,7 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
         return self.async_show_menu(
             step_id="init",
-            menu_options=["general", "unavailable", "stale", "battery", "config_scan", "save"],
+            menu_options=["general", "optin", "unavailable", "stale", "battery", "config_scan", "save"],
         )
 
     async def async_step_save(self, user_input=None) -> ConfigFlowResult:
@@ -176,6 +180,19 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                 vol.Optional(CONF_EXCLUDE_INTEGRATIONS): _multi_select(integrations),
                 vol.Required(CONF_STARTUP_DELAY): _num(0, 3600, unit="s"),
                 vol.Required(CONF_UPDATE_INTERVAL): _num(15, 3600, unit="s"),
+            },
+            user_input,
+        )
+
+    async def async_step_optin(self, user_input=None) -> ConfigFlowResult:
+        integrations = [e.platform for e in er.async_get(self.hass).entities.values()]
+        return await self._page(
+            "optin",
+            {
+                vol.Optional(CONF_OPTIN_INTEGRATIONS): _multi_select(integrations),
+                vol.Required(CONF_OPTIN_DASHBOARDS): _BOOL,
+                vol.Optional(CONF_OPTIN_DEVICES): _DEVICES,
+                vol.Optional(CONF_OPTIN_ENTITIES): _ENTITIES,
             },
             user_input,
         )

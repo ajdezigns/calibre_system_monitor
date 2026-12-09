@@ -218,3 +218,92 @@ async def test_startup_grace(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.slow_starter", "unavailable")
     await _setup(hass, unavailable_startup_grace=15, scan_enabled=False)
     assert hass.states.get("sensor.calibre_monitor_unavailable_entities").state == "0"
+
+
+def _device(hass, domain: str, ident: str, name: str):
+    from homeassistant.config_entries import ConfigEntryState
+
+    entries = hass.config_entries.async_entries(domain)
+    if entries:
+        ce = entries[0]
+    else:
+        ce = MockConfigEntry(domain=domain)
+        ce.add_to_hass(hass)
+        ce.mock_state(hass, ConfigEntryState.LOADED)
+    dev = dr.async_get(hass).async_get_or_create(config_entry_id=ce.entry_id, identifiers={(domain, ident)}, name=name)
+    return ce, dev
+
+
+def _entity(hass, ce, dev, domain, platform, uid, object_id, state, attrs=None):
+    er.async_get(hass).async_get_or_create(
+        domain, platform, uid, device_id=dev.id, config_entry=ce if platform == ce.domain else None,
+        suggested_object_id=object_id,
+    )
+    hass.states.async_set(f"{domain}.{object_id}", state, attrs or {})
+
+
+async def test_one_battery_per_device_prefers_battery_notes(hass: HomeAssistant) -> None:
+    pct = {"device_class": "battery", "unit_of_measurement": "%"}
+    # A: own 50%, Battery Notes 5%  -> reported once, from Battery Notes
+    ce, a = _device(hass, "zha_fake", "a", "Sensor A")
+    _entity(hass, ce, a, "sensor", "zha_fake", "a1", "a_battery", "50", pct)
+    _entity(hass, ce, a, "sensor", "battery_notes", "a2", "a_battery_plus", "5", pct)
+    # B: no Battery Notes (or it is disabled) -> own 5% is used
+    _, b = _device(hass, "zha_fake", "b", "Sensor B")
+    _entity(hass, ce, b, "sensor", "zha_fake", "b1", "b_battery", "5", pct)
+    # C: Battery Notes says 60%, own "low" flag on -> Battery Notes wins, not reported
+    _, c = _device(hass, "zha_fake", "c", "Sensor C")
+    _entity(hass, ce, c, "binary_sensor", "zha_fake", "c1", "c_battery_low", "on", {"device_class": "battery"})
+    _entity(hass, ce, c, "sensor", "battery_notes", "c2", "c_battery_plus", "60", pct)
+    # D: Battery Notes unavailable -> falls back to own 3%
+    _, d = _device(hass, "zha_fake", "d", "Sensor D")
+    _entity(hass, ce, d, "sensor", "zha_fake", "d1", "d_battery", "3", pct)
+    _entity(hass, ce, d, "sensor", "battery_notes", "d2", "d_battery_plus", "unavailable", pct)
+
+    await _setup(hass, scan_enabled=False, unavailable_enabled=False, stale_enabled=False)
+    batt = hass.states.get("sensor.calibre_monitor_low_batteries").attributes["batteries"]
+    got = {(b["device"], b["entity_id"], b["source"]) for b in batt}
+    assert got == {
+        ("Sensor A", "sensor.a_battery_plus", "battery_notes"),
+        ("Sensor B", "sensor.b_battery", "device"),
+        ("Sensor D", "sensor.d_battery", "device"),
+    }
+
+
+async def test_mqtt_opt_in(hass: HomeAssistant, tmp_path: Path) -> None:
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / ".storage").mkdir()
+    (tmp_path / ".storage" / "lovelace").write_text(
+        '{\n  "key": "lovelace",\n  "data": {"config": {"views": [{"cards": [\n'
+        '    {"type": "entity", "entity": "sensor.on_dash_temp"}\n  ]}]}}\n}\n'
+    )
+    ce, neighbour = _device(hass, "mqtt", "n", "Neighbour sensor")
+    _entity(hass, ce, neighbour, "sensor", "mqtt", "n1", "neighbour_temp", "unavailable")
+    _, dash = _device(hass, "mqtt", "d", "Dashboard sensor")
+    _entity(hass, ce, dash, "sensor", "mqtt", "d1", "on_dash_temp", "unavailable")
+    _entity(hass, ce, dash, "sensor", "mqtt", "d2", "on_dash_humidity", "unavailable")
+    _, picked = _device(hass, "mqtt", "p", "Picked sensor")
+    _entity(hass, ce, picked, "sensor", "mqtt", "p1", "picked_temp", "unavailable")
+    _entity(hass, ce, picked, "binary_sensor", "mqtt", "p2", "picked_battery_low", "on", {"device_class": "battery"})
+    _entity(hass, ce, neighbour, "binary_sensor", "mqtt", "n2", "neighbour_battery_low", "on", {"device_class": "battery"})
+
+    await _setup(hass, scan_enabled=False, optin_include_devices=[picked.id])
+    unavail = hass.states.get("sensor.calibre_monitor_unavailable_entities").attributes["entities"]
+    assert {e["entity_id"] for e in unavail} == {
+        "sensor.on_dash_temp", "sensor.on_dash_humidity", "sensor.picked_temp",
+    }
+    batt = hass.states.get("sensor.calibre_monitor_low_batteries").attributes["batteries"]
+    assert [b["entity_id"] for b in batt] == ["binary_sensor.picked_battery_low"]
+
+
+async def test_optin_options_page(hass: HomeAssistant) -> None:
+    entry = await _setup(hass, scan_enabled=False)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "optin"})
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"optin_integrations": ["mqtt"], "optin_dashboard_auto": True}
+    )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "save"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["optin_include_devices"] == []

@@ -27,6 +27,8 @@ from .const import (
     CAT_STALE,
     CAT_UNAVAILABLE,
     CONF_BATTERY_ENABLED,
+    CONF_OPTIN_DASHBOARDS,
+    CONF_OPTIN_INTEGRATIONS,
     CONF_SCAN_DASHBOARDS,
     CONF_SCAN_ENABLED,
     CONF_SCAN_IGNORED_FILES,
@@ -105,6 +107,8 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         self._scan: ScanResult | None = None
         self._last_scan: datetime | None = None
         self._force_scan = False
+        self._dashboard_entities: frozenset[str] = frozenset()
+        self._last_dashboard_scan: datetime | None = None
         self._previous_keys: set[tuple[str, str]] | None = None
 
     # ---- startup ---------------------------------------------------------
@@ -150,10 +154,17 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             )
             if due or self._force_scan:
                 await self._run_scan(now)
-            self._force_scan = False
+
+        if o[CONF_OPTIN_INTEGRATIONS] and o[CONF_OPTIN_DASHBOARDS]:
+            due = self._last_dashboard_scan is None or now - self._last_dashboard_scan >= timedelta(
+                hours=o[CONF_SCAN_INTERVAL_HOURS]
+            )
+            if due or self._force_scan:
+                await self._run_dashboard_scan(now)
+        self._force_scan = False
 
         started = time.monotonic()
-        ctx = Context(self.hass, o, now, self._ha_started)
+        ctx = Context(self.hass, o, now, self._ha_started, self._dashboard_entities)
         if o[CONF_UNAVAILABLE_ENABLED]:
             data.unavailable, data.offline_devices = check_unavailable(ctx)
         if o[CONF_STALE_ENABLED]:
@@ -172,13 +183,31 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             )
         return data
 
-    async def _run_scan(self, now: datetime) -> None:
-        o = self.options
+    def _known_domains(self) -> set[str]:
         domains = set(_BASE_DOMAINS)
         domains |= {s.domain for s in self.hass.states.async_all()}
         domains |= {e.domain for e in er.async_get(self.hass).entities.values()}
         domains |= set(self.hass.services.async_services())
         domains |= {c.split(".")[0] for c in self.hass.config.components}
+        return domains
+
+    async def _run_dashboard_scan(self, now: datetime) -> None:
+        """Collect entity ids shown on dashboards (for opt-in integrations)."""
+        try:
+            result = await self.hass.async_add_executor_job(
+                scan_config, self.hass.config.config_dir, self._known_domains(), ["*"], True
+            )
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Dashboard scan failed")
+            return
+        self._dashboard_entities = frozenset(
+            r.ref_id for r in result.references if r.kind == "entity"
+        )
+        self._last_dashboard_scan = now
+
+    async def _run_scan(self, now: datetime) -> None:
+        o = self.options
+        domains = self._known_domains()
         try:
             self._scan = await self.hass.async_add_executor_job(
                 scan_config,

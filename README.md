@@ -6,7 +6,7 @@ One Home Assistant integration that tells you what needs attention:
 |---|---|
 | **Unavailable entities** | Entities that are `unavailable` (or `unknown`) for longer than a debounce time. It also lists **offline devices**, where every one of the device's own entities is down, and marks orphaned entities that their integration no longer provides. |
 | **Stale devices** | Devices that still show a value but have stopped reporting. It uses the device's *Last seen* sensor when one exists (Zigbee2MQTT, Z-Wave JS), and otherwise the last time any of its entities reported. Limits come from label tiers, plus a default limit for every battery-powered device. |
-| **Low batteries** | Battery sensors below a threshold (default **10%**), *battery low* binary sensors, and `battery_level` attributes. Each entry shows the battery type when [Battery Notes](https://github.com/andrew-codechimp/HA-Battery-Notes) is installed. |
+| **Low batteries** | One battery per device, below a threshold (default **10%**). When [Battery Notes](https://github.com/andrew-codechimp/HA-Battery-Notes) has a battery for the device, that one is used; otherwise the device's own battery sensor, *battery low* binary sensor or `battery_level` attribute. Each entry shows the battery type. |
 | **Missing references** | Entities and actions that your YAML files and dashboards refer to but that don't exist or are disabled, each with `file:line`. Automations that are turned off are skipped. |
 
 Everything is set up in the UI, with no YAML to copy. Exclusions work by label, entity, wildcard pattern, device, area or integration, and each check also has its own exclusion lists.
@@ -20,6 +20,15 @@ It brings together ideas from [Unavailable Entities Sensor](https://github.com/j
 **Manual:** copy `custom_components/calibre_system_monitor` into `/config/custom_components/`, then restart.
 
 Then go to **Settings → Devices & services → Add integration → Calibre Intelligent Living - System Monitor**. To adjust any check later, open the integration and choose **Configure**.
+
+## Opt-in integrations (MQTT)
+
+Some integrations discover many devices you don't own: MQTT with rtl_433 picks up neighbours' weather sensors, for example. Integrations on the **opt-in list** (default: `mqtt`) are ignored by every check, except:
+
+- devices and entities you add to the include lists, and
+- any device with an entity shown on a dashboard (on by default).
+
+Dashboards are re-read with the configuration scan (default every 6 h) and whenever you press **Scan now**. Set it in **Configure → Opt-in integrations**.
 
 ## Entities
 
