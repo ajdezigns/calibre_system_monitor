@@ -84,6 +84,8 @@ Every report names the Home Assistant it came from (subject `[Name] …` and the
 
 Each report ends with a **System** section about the machine that sent it: Home Assistant and OS version, machine and board, local and WAN IP, RAM and swap use, free disk space, database size, CPU load and temperature, machine and Home Assistant uptime, updates waiting, open repairs, last backup, and entity / integration counts. The WAN IP is looked up from api.ipify.org (ifconfig.me as fallback); both the section and the lookup can be turned off under *Report e-mail*.
 
+Values that need attention are marked amber (▲) or red (●), and listed together near the top of the report as *System needs attention*: disk over 80 % / 90 % used or under 5 GB free, RAM over 85 % / 95 %, swap over 50 %, 15-minute CPU load per core over 1 / 2, CPU over 75 / 85 °C, a database over 5 GB or over half the free disk, log errors since start, open repairs, an unhealthy or unsupported Supervisor, no backup or the last one older than 2 / 7 days, and a WAN IP that could not be looked up.
+
 The report e-mail uses the Calibre Intelligent Living look (navy header with the logo embedded in the message, Cinzel/Montserrat type, gold accents).
 
 A report sent in the first minutes after a restart (while *Ignore unavailable during startup* is in effect) carries a note saying when Home Assistant restarted and when offline and unavailable counting resumes, since those counts are held back until then. A full report then follows on its own a minute after counting resumes (title ending *(full, after restart)*), sent the same way; several early reports share one follow-up.

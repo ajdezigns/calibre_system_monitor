@@ -673,6 +673,9 @@ async def test_report_system_section(hass: HomeAssistant) -> None:
     for text in ("WAN IP", "203.0.113.7", "192.168.0.10", "RAM", "Disk", "Core update", "Home Assistant uptime"):
         assert text in html, text
     assert "== System ==" in calls[0]["message"]
+    # No backup sensor in the test: flagged, and summarised near the top.
+    assert "Last backup: none found" in calls[0]["message"]
+    assert "System needs attention." in html and 'class="lv-warn"' in html
 
     # Both switches off: no lookup and no section.
     calls.clear()
@@ -690,3 +693,18 @@ async def test_report_system_section(hass: HomeAssistant) -> None:
     await hass.services.async_call(DOMAIN, "send_report", blocking=True)
     await hass.async_block_till_done()
     assert "<h2>System</h2>" not in calls[0]["data"]["html"]
+
+
+
+def test_system_levels() -> None:
+    from custom_components.calibre_system_monitor import sysinfo
+
+    assert sysinfo._level(79, 80, 90) == "ok"
+    assert sysinfo._level(85, 80, 90) == "warn"
+    assert sysinfo._level(95, 80, 90) == "bad"
+    rows = [
+        {"label": "Disk", "value": "1 GB free", "level": "bad"},
+        {"label": "Repairs", "value": "2", "level": "warn"},
+        {"label": "RAM", "value": "ok", "level": "ok"},
+    ]
+    assert sysinfo.warnings(rows) == ["Disk: 1 GB free", "Repairs: 2"]

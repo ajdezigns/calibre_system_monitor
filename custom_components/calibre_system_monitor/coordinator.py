@@ -664,5 +664,6 @@ def report_text(report: dict[str, Any]) -> str:
     )
     if system:
         lines.append("== System ==")
-        lines.extend(f"{k}: {v}" for k, v in system)
+        marks = {"bad": "!! ", "warn": "! "}
+        lines.extend(f"{marks.get(r.get('level'), '')}{r['label']}: {r['value']}" for r in system)
     return "\n".join(lines).rstrip() + "\n"

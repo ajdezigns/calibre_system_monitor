@@ -57,6 +57,9 @@ _CSS = (
     "table{border-collapse:collapse;width:100%;font-size:13px}"
     f"th,td{{text-align:left;padding:7px 8px;border-bottom:1px solid {LINE};vertical-align:top;"
     "overflow-wrap:break-word}"
+    f".lv-warn{{color:#9A6B00;font-weight:600}}.lv-bad{{color:{BRICK};font-weight:700}}"
+    f".alert{{background:#FBF4E4;border-left:3px solid #C98A00;color:{NAVY};font-size:13px;padding:10px 12px;margin:10px 0 4px}}"
+    f".alert-bad{{background:#F8E7E4;border-left-color:{BRICK}}}"
     ".sys th{width:38%;font-size:10px;padding-right:10px;white-space:normal}.sys td{font-size:13px}"
     "th,.tiles td{overflow-wrap:normal}.path{word-break:break-all}"
     f"th{{color:{SLATE};font-weight:600;font-size:11px;letter-spacing:1px;text-transform:uppercase}}"
@@ -91,6 +94,18 @@ def _table(headers: list[str], rows: list[list[str]], total: int) -> str:
     if total > len(rows):
         more = f'<p class="muted">… and {total - len(rows)} more (see the report action for all).</p>'
     return f"<table><tr>{head}</tr>{body}</table>{more}"
+
+
+def _system_alert(report: dict[str, Any]) -> str:
+    """One line near the top when the machine itself needs attention."""
+    rows = report.get("system") or []
+    flagged = [r for r in rows if r.get("level") in ("bad", "warn")]
+    if not flagged:
+        return ""
+    cls = "alert alert-bad" if any(r["level"] == "bad" for r in flagged) else "alert"
+    items = " · ".join(f"{escape(r['label'])}: {escape(r['value'])}" for r in flagged[:4])
+    more = f" · +{len(flagged) - 4} more" if len(flagged) > 4 else ""
+    return f'<div class="{cls}"><b>System needs attention.</b> {items}{more} (details at the bottom)</div>'
 
 
 def _section(title: str, count: int, inner: str) -> str:
@@ -134,6 +149,7 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
         f'<div class="card head"><h1>{e(title)}</h1>{where}'
         f'<div class="muted">{report["total_issues"]} issue(s) · {e(_local(report.get("updated")))}</div>'
         + (f'<div class="note"><b>Just restarted.</b> {e(report["startup_note"])}</div>' if report.get("startup_note") else "")
+        + _system_alert(report)
         + f'<table class="tiles"><tr>{tile_html}</tr></table></div>'
     ]
     if new_items:
@@ -213,7 +229,12 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
 
     system = report.get("system") or []
     if system:
-        rows_html = "".join(f"<tr><th>{e(k)}</th><td>{e(v)}</td></tr>" for k, v in system)
+        marks = {"bad": "● ", "warn": "▲ "}
+        rows_html = "".join(
+            f'<tr><th>{e(r["label"])}</th><td class="lv-{r.get("level", "ok")}">'
+            f'{marks.get(r.get("level"), "")}{e(r["value"])}</td></tr>'
+            for r in system
+        )
         parts.append(f'<div class="card sys"><h2>System</h2><table>{rows_html}</table></div>')
 
     parts.append(
@@ -238,6 +259,9 @@ def summary_text(report: dict[str, Any], new_items: list[str] | None = None) -> 
         lines.append(f"Home Assistant: {report['instance']}" + (f" ({report['url']})" if report.get("url") else ""))
     if report.get("startup_note"):
         lines.append(f"Note: {report['startup_note']}")
+    flagged = [r for r in report.get("system") or [] if r.get("level") in ("bad", "warn")]
+    if flagged:
+        lines.append("System needs attention: " + "; ".join(f"{r['label']}: {r['value']}" for r in flagged[:4]))
     lines += [
         f"{report['total_issues']} issue(s): {c.get('offline_devices', 0)} offline devices, "
         f"{c.get('unavailable', 0)} unavailable entities, {c.get('low_batteries', 0)} low batteries, "

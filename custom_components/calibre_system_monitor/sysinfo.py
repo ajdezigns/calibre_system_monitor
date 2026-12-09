@@ -119,9 +119,13 @@ def _supervisor(hass: HomeAssistant) -> dict[str, Any]:
 
         if not is_hassio(hass):
             return {}
-        from homeassistant.components.hassio import get_host_info, get_os_info
+        from homeassistant.components.hassio import get_host_info, get_os_info, get_supervisor_info
 
-        return {"host": get_host_info(hass) or {}, "os": get_os_info(hass) or {}}
+        return {
+            "host": get_host_info(hass) or {},
+            "os": get_os_info(hass) or {},
+            "supervisor": get_supervisor_info(hass) or {},
+        }
     except Exception:  # noqa: BLE001
         return {}
 
@@ -130,11 +134,46 @@ def _pct(used: float, total: float) -> str:
     return f"{used / total * 100:.0f}%" if total else "-"
 
 
+# Warning levels: "ok" (plain), "warn" (amber), "bad" (red).
+DISK_WARN, DISK_BAD, DISK_FREE_BAD_GB = 80, 90, 5
+RAM_WARN, RAM_BAD = 85, 95
+SWAP_WARN = 50
+LOAD_WARN, LOAD_BAD = 1.0, 2.0  # 15-min load per CPU
+TEMP_WARN, TEMP_BAD = 75, 85
+DB_WARN_GB, DB_SHARE_OF_FREE = 5, 0.5
+BACKUP_WARN_DAYS, BACKUP_BAD_DAYS = 2, 7
+
+
+def _level(value: float, warn: float, bad: float | None = None) -> str:
+    if bad is not None and value >= bad:
+        return "bad"
+    return "warn" if value >= warn else "ok"
+
+
+def _log_errors(hass: HomeAssistant) -> tuple[int, int] | None:
+    """(errors, warnings) in Home Assistant's system log since it started (deduplicated, counted)."""
+    handler = hass.data.get("system_log")
+    if handler is None:
+        return None
+    errors = warnings = 0
+    for entry in handler.records.to_list():
+        level, count = entry.get("level"), int(entry.get("count", 1))
+        if level in ("ERROR", "CRITICAL"):
+            errors += count
+        elif level == "WARNING":
+            warnings += count
+    return errors, warnings
+
+
 async def async_collect(
     hass: HomeAssistant, ha_started: datetime | None, lookup_wan: bool = True
-) -> list[tuple[str, str]]:
-    """Rows of (label, value) describing this Home Assistant and its machine."""
-    rows: list[tuple[str, str]] = []
+) -> list[dict[str, str]]:
+    """Rows of {label, value, level} describing this Home Assistant and its machine."""
+    rows: list[dict[str, str]] = []
+
+    def add(label: str, value: str, level: str = "ok") -> None:
+        rows.append({"label": label, "value": value, "level": level})
+
     try:
         machine, local_ip, wan_ip = await asyncio.gather(
             hass.async_add_executor_job(_read_machine, hass.config.config_dir),
@@ -145,7 +184,7 @@ async def async_collect(
         _LOGGER.debug("Could not collect system diagnostics", exc_info=True)
         return rows
     sup = _supervisor(hass)
-    host, os_info = sup.get("host", {}), sup.get("os", {})
+    host, os_info, sup_info = sup.get("host", {}), sup.get("os", {}), sup.get("supervisor", {})
 
     try:
         from homeassistant.helpers.system_info import async_get_system_info
@@ -161,75 +200,110 @@ async def async_collect(
         version += f" · {info['os_name']} {info.get('os_version', '')}".rstrip()
     if info.get("installation_type"):
         version += f" ({info['installation_type']})"
-    rows.append(("Home Assistant", version))
+    add("Home Assistant", version)
     if host.get("hostname") or os_info.get("board") or info.get("arch"):
         parts = [p for p in (host.get("hostname"), os_info.get("board"), info.get("arch")) if p]
-        rows.append(("Machine", " · ".join(parts)))
+        add("Machine", " · ".join(parts))
+    if sup_info:
+        problems = []
+        if sup_info.get("healthy") is False:
+            problems.append("unhealthy")
+        if sup_info.get("supported") is False:
+            problems.append("unsupported")
+        add("Supervisor", ", ".join(problems) if problems else "healthy", "bad" if problems else "ok")
 
     if local_ip:
-        rows.append(("Local IP", local_ip))
-    if wan_ip:
-        rows.append(("WAN IP", wan_ip))
+        add("Local IP", local_ip)
+    if lookup_wan:
+        if wan_ip:
+            add("WAN IP", wan_ip)
+        else:
+            add("WAN IP", "could not be looked up (no internet?)", "warn")
 
     if "ram" in machine:
         used, total = machine["ram"]
-        rows.append(("RAM", f"{_size(used)} of {_size(total)} used ({_pct(used, total)})"))
+        add("RAM", f"{_size(used)} of {_size(total)} used ({_pct(used, total)})",
+            _level(used / total * 100, RAM_WARN, RAM_BAD))
     if "swap" in machine:
         used, total = machine["swap"]
-        rows.append(("Swap", f"{_size(used)} of {_size(total)} used ({_pct(used, total)})"))
+        add("Swap", f"{_size(used)} of {_size(total)} used ({_pct(used, total)})",
+            _level(used / total * 100, SWAP_WARN))
 
+    free_bytes: float | None = None
+    disk: tuple[float, float, float] | None = None
     if host.get("disk_total"):
         total, used = float(host["disk_total"]) * GIB, float(host.get("disk_used", 0)) * GIB
-        free = float(host.get("disk_free", 0)) * GIB
-        rows.append(("Disk", f"{_size(free)} free of {_size(total)} ({_pct(used, total)} used)"))
+        disk = (used, total, float(host.get("disk_free", 0)) * GIB)
     elif "disk" in machine:
-        used, total, free = machine["disk"]
-        rows.append(("Disk", f"{_size(free)} free of {_size(total)} ({_pct(used, total)} used)"))
+        disk = machine["disk"]
+    if disk:
+        used, total, free_bytes = disk
+        pct = used / total * 100 if total else 0
+        level = "bad" if free_bytes < DISK_FREE_BAD_GB * GIB else _level(pct, DISK_WARN, DISK_BAD)
+        add("Disk", f"{_size(free_bytes)} free of {_size(total)} ({_pct(used, total)} used)", level)
     if "db_size" in machine:
-        rows.append(("Database", _size(machine["db_size"])))
+        size = machine["db_size"]
+        level = "ok"
+        note = ""
+        if free_bytes is not None and size > free_bytes * DB_SHARE_OF_FREE:
+            level, note = "bad", " (more than half the free disk space)"
+        elif size >= DB_WARN_GB * GIB:
+            level, note = "warn", " (large: consider a shorter recorder history)"
+        add("Database", _size(size) + note, level)
 
     if "load" in machine:
         load = machine["load"]
-        cpus = machine.get("cpus")
-        text = f"{load[0]:.2f} / {load[1]:.2f} / {load[2]:.2f} (1/5/15 min)"
-        if cpus:
-            text += f" · {cpus} CPU" + ("s" if cpus > 1 else "")
-        rows.append(("CPU load", text))
+        cpus = machine.get("cpus") or 1
+        text = f"{load[0]:.2f} / {load[1]:.2f} / {load[2]:.2f} (1/5/15 min) · {cpus} CPU" + ("s" if cpus > 1 else "")
+        add("CPU load", text, _level(load[2] / cpus, LOAD_WARN, LOAD_BAD))
     if "cpu_temp" in machine:
-        rows.append(("CPU temperature", f"{machine['cpu_temp']:.0f} °C"))
+        add("CPU temperature", f"{machine['cpu_temp']:.0f} °C", _level(machine["cpu_temp"], TEMP_WARN, TEMP_BAD))
 
     if "uptime" in machine:
-        rows.append(("Machine uptime", _duration(machine["uptime"])))
+        add("Machine uptime", _duration(machine["uptime"]))
     if ha_started is not None:
-        rows.append(("Home Assistant uptime", _duration((dt_util.utcnow() - ha_started).total_seconds())))
+        add("Home Assistant uptime",
+            f"{_duration((dt_util.utcnow() - ha_started).total_seconds())} "
+            f"(started {dt_util.as_local(ha_started).strftime('%Y-%m-%d %H:%M')})")
 
+    try:
+        errs = _log_errors(hass)
+        if errs is not None:
+            errors, warnings = errs
+            add("Log since start", f"{errors} error(s), {warnings} warning(s)", "warn" if errors else "ok")
+    except Exception:  # noqa: BLE001
+        pass
     try:
         updates = [
             s.attributes.get("friendly_name") or s.entity_id
             for s in hass.states.async_all("update")
             if s.state == "on"
         ]
-        rows.append(("Updates waiting", f"{len(updates)}" + (f" ({', '.join(updates[:5])}{', …' if len(updates) > 5 else ''})" if updates else "")))
+        add("Updates waiting", f"{len(updates)}" + (
+            f" ({', '.join(updates[:5])}{', …' if len(updates) > 5 else ''})" if updates else ""))
     except Exception:  # noqa: BLE001
         pass
     try:
         from homeassistant.helpers import issue_registry as ir
 
         active = [i for i in ir.async_get(hass).issues.values() if i.active and not i.dismissed_version]
-        rows.append(("Repairs", str(len(active))))
+        add("Repairs", str(len(active)), "warn" if active else "ok")
     except Exception:  # noqa: BLE001
         pass
     try:
         backup = _last_backup(hass)
-        if backup:
-            rows.append(("Last backup", backup))
+        if backup is None:
+            add("Last backup", "none found", "warn")
+        else:
+            text, age_days = backup
+            add("Last backup", text, _level(age_days, BACKUP_WARN_DAYS, BACKUP_BAD_DAYS))
     except Exception:  # noqa: BLE001
         pass
-    rows.append(("Entities / integrations", f"{len(hass.states.async_all())} / {len(hass.config_entries.async_entries())}"))
+    add("Entities / integrations", f"{len(hass.states.async_all())} / {len(hass.config_entries.async_entries())}")
     return rows
 
 
-def _last_backup(hass: HomeAssistant) -> str | None:
+def _last_backup(hass: HomeAssistant) -> tuple[str, float] | None:
     """Newest successful backup, from the backup integration's sensor if present."""
     newest: datetime | None = None
     for state in hass.states.async_all("sensor"):
@@ -242,4 +316,11 @@ def _last_backup(hass: HomeAssistant) -> str | None:
         return None
     age = dt_util.utcnow() - newest
     stamp = dt_util.as_local(newest).strftime("%Y-%m-%d %H:%M")
-    return f"{stamp} ({_duration(age.total_seconds())} ago)" + (" ⚠" if age > timedelta(days=7) else "")
+    return f"{stamp} ({_duration(age.total_seconds())} ago)", age / timedelta(days=1)
+
+
+def warnings(rows: list[dict[str, str]]) -> list[str]:
+    """Short text for each row that needs attention, worst first."""
+    bad = [f"{r['label']}: {r['value']}" for r in rows if r.get("level") == "bad"]
+    warn = [f"{r['label']}: {r['value']}" for r in rows if r.get("level") == "warn"]
+    return bad + warn
