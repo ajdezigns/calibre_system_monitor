@@ -474,7 +474,7 @@ async def test_builtin_email(hass: HomeAssistant) -> None:
     await _setup(hass, scan_enabled=False, report_notify_action="email", report_on_new=False,
                  smtp_recipients=["me@example.com"])
     with patch("custom_components.calibre_system_monitor.report_mail._smtp_send",
-               side_effect=lambda *a: sent.append(a)):
+               side_effect=lambda *a: sent.append(a) or {"reply": "250 OK: queued as <x@y>"}):
         await hass.services.async_call(DOMAIN, "send_report", blocking=True)
         await hass.async_block_till_done()
         assert sent == []
@@ -486,7 +486,8 @@ async def test_builtin_email(hass: HomeAssistant) -> None:
             entry, options={**entry.options, "smtp_username": "u@smtp-brevo.com", "smtp_password": "key"}
         )
         assert await hass.config_entries.async_reload(entry.entry_id)
-        await hass.services.async_call(DOMAIN, "send_report", blocking=True)
+        response = await hass.services.async_call(DOMAIN, "send_report", blocking=True, return_response=True)
+    assert response["email"]["reply"].startswith("250")
     assert len(sent) == 1
     options, subject, text, html = sent[0]
     assert options["smtp_recipients"] == ["me@example.com"]

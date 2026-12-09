@@ -368,7 +368,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         labels = [issue_label(*items[k]) for k in new]
         self.hass.async_create_task(self._send(data, labels, mark=set(new), as_needed=True))
 
-    async def async_send_report(self, scheduled: bool = False, action: str | None = None) -> bool:
+    async def async_send_report(self, scheduled: bool = False, action: str | None = None) -> dict[str, Any] | None:
         """Run the checks and send the full report now. Returns False if skipped."""
         self._sending = True  # no "as needed" mail while this one is prepared
         try:
@@ -377,14 +377,13 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             self._sending = False
         data = self.data
         if scheduled and self.options[CONF_REPORT_SKIP_CLEAN] and data.total == 0:
-            return False
+            return None
         cats = set(self.options[CONF_REPORT_NEW_CATEGORIES])
         keys = {f"{c}:{i}" for (c, i) in issue_items(data) if c in cats}
         new = sorted(keys - (self._notified or set())) if self._notified is not None else []
         items = issue_items(data)
         labels = [issue_label(c, items[(c, i)]) for c, i in (k.split(":", 1) for k in new) if (c, i) in items]
-        await self._send(data, labels, mark=keys, as_needed=False, action=action, raise_errors=not scheduled)
-        return True
+        return await self._send(data, labels, mark=keys, as_needed=False, action=action, raise_errors=not scheduled)
 
     async def _send(
         self,
@@ -394,7 +393,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         as_needed: bool,
         action: str | None = None,
         raise_errors: bool = False,
-    ) -> None:
+    ) -> dict[str, Any] | None:
         o = self.options
         self._sending = True
         try:
@@ -409,10 +408,12 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
                 "new_items": new_labels,
             }
             target = action or o[CONF_REPORT_ACTION]
+            result: dict[str, Any] = {"sent_with": target}
             if target == REPORT_ACTION_EMAIL:
                 try:
-                    await async_send_email(self.hass, o, title, report, **kwargs)
+                    result["email"] = await async_send_email(self.hass, o, title, report, **kwargs)
                 except EmailNotConfigured as err:
+                    result["email"] = {"error": str(err), "fallback": "persistent_notification"}
                     # Not set up yet: put the report in HA's notifications instead.
                     await self.hass.services.async_call(
                         "persistent_notification", "create",
@@ -429,12 +430,12 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             if raise_errors:
                 raise
             _LOGGER.error("Could not send the System Monitor report: %s", err)
-            return
+            return None
         except Exception:  # noqa: BLE001
             if raise_errors:
                 raise
             _LOGGER.exception("Could not send the System Monitor report")
-            return
+            return None
         finally:
             self._sending = False
         # Before the first post-startup baseline, a report sent during the grace
@@ -446,6 +447,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         if as_needed:
             self._last_sent = dt_util.utcnow()
         self._save()
+        return result
 
     # ---- events ----------------------------------------------------------
     def _fire_new_issue_events(self, data: HealthData) -> None:

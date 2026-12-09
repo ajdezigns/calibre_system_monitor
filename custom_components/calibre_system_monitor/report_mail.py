@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import smtplib
 import ssl
 from collections import defaultdict
@@ -14,6 +15,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
+
+_LOGGER = logging.getLogger(__name__)
 
 MAX_ROWS = 300  # per section, keeps the mail a sensible size
 
@@ -176,8 +179,8 @@ class EmailNotConfigured(HomeAssistantError):
     """The built-in e-mail sender has no login or recipients yet."""
 
 
-def _smtp_send(o: dict[str, Any], subject: str, text: str, html: str | None) -> None:
-    """Blocking: send one message (runs in the executor)."""
+def _smtp_send(o: dict[str, Any], subject: str, text: str, html: str | None) -> dict[str, Any]:
+    """Blocking: send one message (runs in the executor). Returns the server's reply."""
     sender = o["smtp_sender"] or o["smtp_username"]
     msg = EmailMessage()
     msg["Subject"] = subject
@@ -198,7 +201,33 @@ def _smtp_send(o: dict[str, Any], subject: str, text: str, html: str | None) -> 
             server.starttls(context=context)
         if o["smtp_username"]:
             server.login(o["smtp_username"], o["smtp_password"])
-        server.send_message(msg)
+        # Step by step (rather than send_message) so the server's final reply,
+        # which carries its message/queue id, can be returned.
+        code, resp = server.mail(sender)
+        if code != 250:
+            raise smtplib.SMTPSenderRefused(code, resp, sender)
+        accepted, refused = [], {}
+        for rcpt in o["smtp_recipients"]:
+            rcode, rresp = server.rcpt(rcpt)
+            if rcode in (250, 251):
+                accepted.append(rcpt)
+            else:
+                refused[rcpt] = (rcode, rresp.decode(errors="replace"))
+        if not accepted:
+            server.rset()
+            raise smtplib.SMTPRecipientsRefused(refused)
+        code, resp = server.data(msg.as_bytes())
+        if code != 250:
+            server.rset()
+            raise smtplib.SMTPDataError(code, resp)
+        return {
+            "server": host,
+            "from": sender,
+            "accepted": accepted,
+            "refused": refused,
+            "reply": f"{code} {resp.decode(errors='replace')}",
+            "message_id": msg["Message-ID"],
+        }
     finally:
         try:
             server.quit()
@@ -216,7 +245,7 @@ async def async_send_email(
     html: bool,
     include_unavailable: bool,
     new_items: list[str] | None = None,
-) -> None:
+) -> dict[str, Any]:
     """Send the report with the built-in SMTP sender."""
     if not (options.get("smtp_host") and options.get("smtp_recipients")):
         raise EmailNotConfigured("E-mail has no server or recipients yet")
@@ -225,11 +254,13 @@ async def async_send_email(
     text = summary_text(report, new_items) + "\n\n" + full_text
     body = render_html(report, title, new_items, include_unavailable) if html else None
     try:
-        await hass.async_add_executor_job(_smtp_send, options, title, text, body)
+        result = await hass.async_add_executor_job(_smtp_send, options, title, text, body)
     except smtplib.SMTPAuthenticationError as err:
         raise HomeAssistantError(f"E-mail login was refused by {options['smtp_host']}: check the SMTP login and key") from err
     except (smtplib.SMTPException, OSError) as err:
         raise HomeAssistantError(f"Could not send e-mail via {options['smtp_host']}: {err}") from err
+    _LOGGER.info("Report e-mail accepted by %s: %s", options["smtp_host"], result["reply"])
+    return result
 
 
 async def async_send(

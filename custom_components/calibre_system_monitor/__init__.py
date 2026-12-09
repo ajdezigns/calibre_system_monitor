@@ -96,8 +96,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             return report
         return None
 
-    async def _send_report(call: ServiceCall) -> None:
-        await _coordinator(hass).async_send_report(action=call.data.get(ATTR_NOTIFY_ACTION))
+    async def _send_report(call: ServiceCall) -> ServiceResponse:
+        result = await _coordinator(hass).async_send_report(action=call.data.get(ATTR_NOTIFY_ACTION))
+        return result if call.return_response else None
 
     hass.services.async_register(DOMAIN, SERVICE_SCAN, _scan)
     hass.services.async_register(
@@ -105,6 +106,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         SERVICE_SEND_REPORT,
         _send_report,
         schema=vol.Schema({vol.Optional(ATTR_NOTIFY_ACTION): cv.string}),
+        supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(
         DOMAIN,
