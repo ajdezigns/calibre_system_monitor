@@ -49,10 +49,16 @@ SENSORS: tuple[HealthSensorDescription, ...] = (
         value_fn=lambda d: len(d.unavailable),
         attrs_fn=lambda d, o: {
             **_capped("entities", d.unavailable),
-            "offline_devices": d.offline_devices[:MAX_ATTR_ITEMS],
             "offline_device_count": len(d.offline_devices),
         },
-        list_attrs=frozenset({"entities", "offline_devices"}),
+        list_attrs=frozenset({"entities"}),
+    ),
+    HealthSensorDescription(
+        key="offline_devices",
+        option=CONF_UNAVAILABLE_ENABLED,
+        value_fn=lambda d: len(d.offline_devices),
+        attrs_fn=lambda d, o: _capped("devices", d.offline_devices),
+        list_attrs=frozenset({"devices"}),
     ),
     HealthSensorDescription(
         key="stale_devices",

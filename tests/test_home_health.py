@@ -288,10 +288,13 @@ async def test_mqtt_opt_in(hass: HomeAssistant, tmp_path: Path) -> None:
     _entity(hass, ce, neighbour, "binary_sensor", "mqtt", "n2", "neighbour_battery_low", "on", {"device_class": "battery"})
 
     await _setup(hass, scan_enabled=False, optin_include_devices=[picked.id])
-    unavail = hass.states.get("sensor.calibre_monitor_unavailable_entities").attributes["entities"]
-    assert {e["entity_id"] for e in unavail} == {
-        "sensor.on_dash_temp", "sensor.on_dash_humidity", "sensor.picked_temp",
+    # Both opted-in devices are entirely down: each is reported once, as an offline device.
+    offline = hass.states.get("sensor.calibre_monitor_offline_devices").attributes["devices"]
+    assert {d["device"]: sorted(d["entity_ids"]) for d in offline} == {
+        "Dashboard sensor": ["sensor.on_dash_humidity", "sensor.on_dash_temp"],
     }
+    unavail = hass.states.get("sensor.calibre_monitor_unavailable_entities").attributes["entities"]
+    assert {e["entity_id"] for e in unavail} == {"sensor.picked_temp"}  # its battery sensor is still up
     batt = hass.states.get("sensor.calibre_monitor_low_batteries").attributes["batteries"]
     assert [b["entity_id"] for b in batt] == ["binary_sensor.picked_battery_low"]
 
@@ -307,3 +310,54 @@ async def test_optin_options_page(hass: HomeAssistant) -> None:
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "save"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["optin_include_devices"] == []
+
+
+async def test_offline_device_folding_and_unavailable_exclusions(hass: HomeAssistant) -> None:
+    # A device with every entity down is counted once, with its entities folded in.
+    ce, hub = _device(hass, "zha_fake", "hub", "Hub")
+    for n in range(3):
+        _entity(hass, ce, hub, "sensor", "zha_fake", f"h{n}", f"hub_{n}", "unavailable")
+    # A device with only one entity down keeps that entity in the list.
+    _, plug = _device(hass, "zha_fake", "plug", "Plug")
+    _entity(hass, ce, plug, "sensor", "zha_fake", "p1", "plug_power", "unavailable")
+    _entity(hass, ce, plug, "switch", "zha_fake", "p2", "plug", "on")
+    # Battery Notes and Music Assistant are ignored by default.
+    _entity(hass, ce, plug, "sensor", "battery_notes", "bn", "plug_battery_plus", "unavailable")
+    _, player = _device(hass, "zha_fake", "ma", "Web player")
+    _entity(hass, ce, player, "media_player", "music_assistant", "ma1", "web_player", "unavailable")
+    # UniFi: clients and WLANs are skipped, network gear is still checked.
+    dev_reg = dr.async_get(hass)
+    _, phone = _device(hass, "zha_fake", "phone", "Phone")
+    dev_reg.async_update_device(phone.id, manufacturer="Apple")
+    _entity(hass, ce, phone, "device_tracker", "unifi", "u1", "phone", "unavailable")
+    _entity(hass, ce, phone, "switch", "unifi", "u2", "phone_block", "unavailable")
+    _, wlan = _device(hass, "zha_fake", "wlan", "IOT")
+    dev_reg.async_update_device(wlan.id, manufacturer="Ubiquiti Networks", model="UniFi WLAN")
+    _entity(hass, ce, wlan, "switch", "unifi", "u3", "iot", "unavailable")
+    _, switch = _device(hass, "zha_fake", "sw", "USW Flex Mini")
+    dev_reg.async_update_device(switch.id, manufacturer="Ubiquiti Networks", model="USW Flex Mini")
+    _entity(hass, ce, switch, "sensor", "unifi_insights", "u4", "flex_cpu", "unavailable")
+
+    entry = await _setup(hass, scan_enabled=False)
+    offline = hass.states.get("sensor.calibre_monitor_offline_devices")
+    assert offline.state == "1"
+    hub_item = offline.attributes["devices"][0]
+    assert hub_item["device"] == "Hub"
+    assert hub_item["entities"] == 3
+    assert hub_item["integration"] == "zha_fake"
+    unavail = hass.states.get("sensor.calibre_monitor_unavailable_entities")
+    assert sorted(e["entity_id"] for e in unavail.attributes["entities"]) == ["sensor.flex_cpu", "sensor.plug_power"]
+    assert hass.states.get("sensor.calibre_monitor_total_issues").state == "3"
+
+    # Turning the defaults off brings them back.
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, "unavailable_exclude_integrations": [], "unavailable_ignore_network_clients": False},
+    )
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    unavail = hass.states.get("sensor.calibre_monitor_unavailable_entities").attributes["entities"]
+    assert {e["entity_id"] for e in unavail} == {
+        "sensor.flex_cpu", "sensor.plug_power", "sensor.plug_battery_plus", "media_player.web_player",
+        "device_tracker.phone", "switch.phone_block", "switch.iot",
+    }

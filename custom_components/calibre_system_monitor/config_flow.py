@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
@@ -46,6 +45,7 @@ from .const import (
     CONF_EXCLUDE_PATTERNS,
     CONF_IGNORE_DOMAINS,
     CONF_IGNORE_LABELS,
+    CONF_IGNORE_NETWORK_CLIENTS,
     CONF_INCLUDE_DIAGNOSTIC,
     CONF_INCLUDE_UNKNOWN,
     CONF_OPTIN_DASHBOARDS,
@@ -58,15 +58,16 @@ from .const import (
     CONF_SCAN_INTERVAL_HOURS,
     CONF_SCAN_SKIP_DISABLED_AUTOMATIONS,
     CONF_STALE_BATTERY_HOURS,
-    CONF_STARTUP_GRACE,
     CONF_STALE_ENABLED,
     CONF_STALE_EXCLUDE_DEVICES,
     CONF_STARTUP_DELAY,
+    CONF_STARTUP_GRACE,
     CONF_TIER_HOURS,
     CONF_TIER_LABELS,
     CONF_UNAVAILABLE_DEBOUNCE,
     CONF_UNAVAILABLE_ENABLED,
     CONF_UNAVAILABLE_EXCLUDE_ENTITIES,
+    CONF_UNAVAILABLE_EXCLUDE_INTEGRATIONS,
     CONF_UPDATE_INTERVAL,
     DEFAULT_OPTIONS,
     DOMAIN,
@@ -199,6 +200,7 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
 
     async def async_step_unavailable(self, user_input=None) -> ConfigFlowResult:
         domains = [s.domain for s in self.hass.states.async_all()]
+        integrations = [e.platform for e in er.async_get(self.hass).entities.values()]
         return await self._page(
             "unavailable",
             {
@@ -209,6 +211,8 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                 vol.Required(CONF_STARTUP_GRACE): _num(0, 120, unit="min"),
                 vol.Optional(CONF_IGNORE_DOMAINS): _multi_select(domains),
                 vol.Optional(CONF_UNAVAILABLE_EXCLUDE_ENTITIES): _ENTITIES,
+                vol.Optional(CONF_UNAVAILABLE_EXCLUDE_INTEGRATIONS): _multi_select(integrations),
+                vol.Required(CONF_IGNORE_NETWORK_CLIENTS): _BOOL,
             },
             user_input,
         )

@@ -14,6 +14,7 @@ SERVICE_REPORT: Final = "report"
 
 # Categories of issues
 CAT_UNAVAILABLE: Final = "unavailable"
+CAT_OFFLINE_DEVICE: Final = "offline_device"
 CAT_STALE: Final = "stale"
 CAT_BATTERY: Final = "battery"
 CAT_MISSING_ENTITY: Final = "missing_entity"
@@ -45,6 +46,12 @@ CONF_IGNORE_DOMAINS: Final = "ignore_domains"
 CONF_UNAVAILABLE_EXCLUDE_ENTITIES: Final = "unavailable_exclude_entities"
 CONF_INCLUDE_DIAGNOSTIC: Final = "include_diagnostic"
 CONF_STARTUP_GRACE: Final = "unavailable_startup_grace"
+CONF_UNAVAILABLE_EXCLUDE_INTEGRATIONS: Final = "unavailable_exclude_integrations"
+CONF_IGNORE_NETWORK_CLIENTS: Final = "unavailable_ignore_network_clients"
+# Integrations whose client devices come and go all the time (phones, laptops, WLANs).
+NETWORK_INTEGRATIONS: Final = frozenset({"unifi", "unifi_insights"})
+NETWORK_CLIENT_MODELS: Final = frozenset({"UniFi WLAN", "Network Client"})
+MAX_FOLDED_ENTITIES: Final = 20
 
 # ---- Stale (frozen) device check ----
 CONF_STALE_ENABLED: Final = "stale_enabled"
@@ -119,6 +126,8 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_UNAVAILABLE_EXCLUDE_ENTITIES: [],
     CONF_INCLUDE_DIAGNOSTIC: True,
     CONF_STARTUP_GRACE: 15,
+    CONF_UNAVAILABLE_EXCLUDE_INTEGRATIONS: ["music_assistant", "battery_notes"],
+    CONF_IGNORE_NETWORK_CLIENTS: True,
     # stale
     CONF_STALE_ENABLED: True,
     CONF_STALE_BATTERY_HOURS: 48,

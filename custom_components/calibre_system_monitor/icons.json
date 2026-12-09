@@ -2,6 +2,7 @@
   "entity": {
     "sensor": {
       "unavailable_entities": { "default": "mdi:lan-disconnect" },
+      "offline_devices": { "default": "mdi:power-plug-off-outline" },
       "stale_devices": { "default": "mdi:timer-sand-paused" },
       "low_batteries": { "default": "mdi:battery-alert-variant-outline" },
       "missing_references": { "default": "mdi:file-question-outline" },

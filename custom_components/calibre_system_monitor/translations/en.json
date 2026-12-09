@@ -61,13 +61,18 @@
           "unavailable_debounce": "Report after",
           "ignore_domains": "Ignore domains",
           "unavailable_exclude_entities": "Exclude entities (this check only)",
-          "unavailable_startup_grace": "Grace period after a restart"
+          "unavailable_startup_grace": "Grace period after a restart",
+          "unavailable_exclude_integrations": "Ignore integrations (this check only)",
+          "unavailable_ignore_network_clients": "Ignore network clients"
         },
         "data_description": {
           "include_unknown": "Buttons, scenes, events and similar stateless entities are never reported as unknown.",
           "unavailable_debounce": "Only report entities that stayed unavailable this long, to ignore short blips.",
-          "unavailable_startup_grace": "For this long after Home Assistant starts, entities that went down during startup are not reported, while integrations finish connecting."
-        }
+          "unavailable_startup_grace": "For this long after Home Assistant starts, entities that went down during startup are not reported, while integrations finish connecting.",
+          "unavailable_exclude_integrations": "Integrations whose entities are expected to go unavailable, for example music_assistant (players come and go) and battery_notes (follows its device).",
+          "unavailable_ignore_network_clients": "Skip UniFi phones, laptops, Wi-Fi networks and other clients that come and go; UniFi switches, access points and gateways are still checked."
+        },
+        "description": "When every entity of a device is unavailable, the device is listed once under Offline devices instead of listing each of its entities."
       },
       "stale": {
         "title": "Stale devices",
@@ -151,6 +156,9 @@
       },
       "total_issues": {
         "name": "Total issues"
+      },
+      "offline_devices": {
+        "name": "Offline devices"
       }
     },
     "binary_sensor": {

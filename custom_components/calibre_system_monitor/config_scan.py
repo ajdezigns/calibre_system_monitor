@@ -6,12 +6,12 @@ in an executor thread and only *reads* files.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from fnmatch import fnmatch
 import os
-from pathlib import Path
 import re
 import time
+from dataclasses import dataclass, field
+from fnmatch import fnmatch
+from pathlib import Path
 
 # Directories never worth scanning.
 _SKIP_DIRS = {

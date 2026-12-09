@@ -22,7 +22,11 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import (
     area_registry as ar,
+)
+from homeassistant.helpers import (
     device_registry as dr,
+)
+from homeassistant.helpers import (
     entity_registry as er,
 )
 from homeassistant.util import dt as dt_util
@@ -40,19 +44,24 @@ from .const import (
     CONF_EXCLUDE_PATTERNS,
     CONF_IGNORE_DOMAINS,
     CONF_IGNORE_LABELS,
+    CONF_IGNORE_NETWORK_CLIENTS,
     CONF_INCLUDE_DIAGNOSTIC,
     CONF_INCLUDE_UNKNOWN,
     CONF_OPTIN_DEVICES,
     CONF_OPTIN_ENTITIES,
     CONF_OPTIN_INTEGRATIONS,
     CONF_STALE_BATTERY_HOURS,
-    CONF_STARTUP_GRACE,
     CONF_STALE_EXCLUDE_DEVICES,
+    CONF_STARTUP_GRACE,
     CONF_TIER_HOURS,
     CONF_TIER_LABELS,
     CONF_UNAVAILABLE_DEBOUNCE,
     CONF_UNAVAILABLE_EXCLUDE_ENTITIES,
+    CONF_UNAVAILABLE_EXCLUDE_INTEGRATIONS,
     DOMAIN,
+    MAX_FOLDED_ENTITIES,
+    NETWORK_CLIENT_MODELS,
+    NETWORK_INTEGRATIONS,
     STATELESS_DOMAINS,
     TIER_COUNT,
 )
@@ -213,14 +222,31 @@ class Context:
 # ---------------------------------------------------------------------------
 # Unavailable / unknown entities
 # ---------------------------------------------------------------------------
+def _network_client(state: State, entry: er.RegistryEntry | None, device: dr.DeviceEntry | None) -> bool:
+    """A client of the network (phone, laptop, WLAN), not the network gear itself."""
+    if entry is None or entry.platform not in NETWORK_INTEGRATIONS:
+        return False
+    if state.domain == "device_tracker" or device is None:
+        return True
+    if device.model in NETWORK_CLIENT_MODELS:
+        return True
+    return not (device.manufacturer or "").lower().startswith("ubiquiti")
+
+
 def check_unavailable(ctx: Context) -> tuple[list[dict], list[dict]]:
-    """Return (entities, offline_devices)."""
+    """Return (entities, offline_devices).
+
+    Entities of a device that is entirely offline are folded into that device's
+    entry, so each offline device is counted once.
+    """
     o = ctx.options
     include_unknown = o.get(CONF_INCLUDE_UNKNOWN, True)
     include_diag = o.get(CONF_INCLUDE_DIAGNOSTIC, True)
     debounce = timedelta(minutes=o.get(CONF_UNAVAILABLE_DEBOUNCE, 0))
     ignore_domains = set(o.get(CONF_IGNORE_DOMAINS, []))
     extra_excl = set(o.get(CONF_UNAVAILABLE_EXCLUDE_ENTITIES, []))
+    excl_integrations = set(o.get(CONF_UNAVAILABLE_EXCLUDE_INTEGRATIONS, []))
+    ignore_clients = o.get(CONF_IGNORE_NETWORK_CLIENTS, True)
     # Right after a restart many integrations are still connecting: until the
     # grace period ends, ignore entities that went down after startup began.
     grace_from: datetime | None = None
@@ -247,6 +273,13 @@ def check_unavailable(ctx: Context) -> tuple[list[dict], list[dict]]:
         if entry and not include_diag and entry.entity_category == EntityCategory.DIAGNOSTIC:
             continue
         device = ctx.device(entry.device_id if entry else None)
+        if excl_integrations and (
+            (entry is not None and entry.platform in excl_integrations)
+            or (device is not None and ctx.device_domain(device) in excl_integrations)
+        ):
+            continue
+        if ignore_clients and _network_client(state, entry, device):
+            continue
         if ctx.entity_excluded(state.entity_id, entry, device, extra_excl):
             continue
 
@@ -259,35 +292,45 @@ def check_unavailable(ctx: Context) -> tuple[list[dict], list[dict]]:
         results.append(item)
 
     results.sort(key=lambda i: i["since"] or "")
-    return results, _offline_devices(ctx, results)
+    offline = _offline_devices(ctx, results)
+    folded = {e for d in offline for e in d.pop("_entity_ids")}
+    return [i for i in results if i["entity_id"] not in folded], offline
 
 
 def _offline_devices(ctx: Context, unavailable: list[dict]) -> list[dict]:
     """Devices whose own entities are all unavailable."""
     by_device: dict[str, list[dict]] = defaultdict(list)
     for item in unavailable:
-        if item["device_id"] and item["state"] == STATE_UNAVAILABLE:
+        if item["device_id"]:
             by_device[item["device_id"]].append(item)
 
     offline: list[dict] = []
     for device_id, items in by_device.items():
+        if not any(i["state"] == STATE_UNAVAILABLE for i in items):
+            continue
         device = ctx.device(device_id)
         if device is None:
             continue
         own = _own_entity_ids(ctx, device)
         if not own:
             continue
-        down = {i["entity_id"] for i in items}
-        if not own <= down:
+        # Every own entity must be down (some may be excluded from the report).
+        if any(
+            (st := ctx.hass.states.get(e)) is not None and st.state != STATE_UNAVAILABLE for e in own
+        ):
             continue
+        ids = [i["entity_id"] for i in items]
         offline.append(
             {
                 "device": ctx.device_name(device),
                 "device_id": device_id,
                 "area": ctx.area_name(device.area_id),
-                "integration": items[0]["integration"],
+                "integration": ctx.device_domain(device) or items[0]["integration"],
                 "since": min(i["since"] for i in items),
-                "entities": len(own),
+                "entities": len(ids),
+                "entity_ids": ids[:MAX_FOLDED_ENTITIES],
+                "used_in_config": False,
+                "_entity_ids": ids,
             }
         )
     offline.sort(key=lambda i: i["since"])

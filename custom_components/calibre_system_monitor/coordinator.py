@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-import logging
-import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -24,6 +24,7 @@ from .const import (
     CAT_BATTERY,
     CAT_MISSING_ACTION,
     CAT_MISSING_ENTITY,
+    CAT_OFFLINE_DEVICE,
     CAT_STALE,
     CAT_UNAVAILABLE,
     CONF_BATTERY_ENABLED,
@@ -77,6 +78,7 @@ class HealthData:
     def total(self) -> int:
         return (
             len(self.unavailable)
+            + len(self.offline_devices)
             + len(self.stale)
             + len(self.batteries)
             + len(self.missing_entities)
@@ -285,12 +287,16 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         data.scan_errors = scan.errors
         for item in data.unavailable:
             item["used_in_config"] = item["entity_id"] in referenced
+        for item in data.offline_devices:
+            item["used_in_config"] = any(e in referenced for e in item["entity_ids"])
 
     # ---- events ----------------------------------------------------------
     def _fire_new_issue_events(self, data: HealthData) -> None:
         items: dict[tuple[str, str], dict] = {}
         for i in data.unavailable:
             items[(CAT_UNAVAILABLE, i["entity_id"])] = i
+        for i in data.offline_devices:
+            items[(CAT_OFFLINE_DEVICE, i["device_id"])] = i
         for i in data.stale:
             items[(CAT_STALE, i["device_id"])] = i
         for i in data.batteries:
@@ -354,7 +360,10 @@ def report_text(report: dict[str, Any]) -> str:
     )
     section(
         "Offline devices",
-        [f"{d['device']}  [{d.get('area') or '-'}]  since {d['since']}" for d in report["offline_devices"]],
+        [
+            f"{d['device']}  [{d.get('area') or '-'}]  {d['integration']}, {d['entities']} entities, since {d['since']}"
+            for d in report["offline_devices"]
+        ],
     )
     section(
         "Unavailable / unknown entities",

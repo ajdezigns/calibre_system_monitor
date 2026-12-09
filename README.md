@@ -4,7 +4,7 @@ One Home Assistant integration that tells you what needs attention:
 
 | Check | What it finds |
 |---|---|
-| **Unavailable entities** | Entities that are `unavailable` (or `unknown`) for longer than a debounce time. It also lists **offline devices**, where every one of the device's own entities is down, and marks orphaned entities that their integration no longer provides. |
+| **Unavailable entities** | Entities that are `unavailable` (or `unknown`) for longer than a debounce time. When every one of a device's own entities is down, the device is reported once as an **offline device** (its entities are folded into it, not counted separately). Orphaned entities that their integration no longer provides are marked. Music Assistant and Battery Notes entities, and UniFi network clients (phones, laptops, Wi-Fi networks), are ignored by default for this check only; UniFi switches, access points and gateways are still checked. |
 | **Stale devices** | Devices that still show a value but have stopped reporting. It uses the device's *Last seen* sensor when one exists (Zigbee2MQTT, Z-Wave JS), and otherwise the last time any of its entities reported. Limits come from label tiers, plus a default limit for every battery-powered device. |
 | **Low batteries** | One battery per device, below a threshold (default **10%**). When [Battery Notes](https://github.com/andrew-codechimp/HA-Battery-Notes) has a battery for the device, that one is used; otherwise the device's own battery sensor, *battery low* binary sensor or `battery_level` attribute. Each entry shows the battery type. |
 | **Missing references** | Entities and actions that your YAML files and dashboards refer to but that don't exist or are disabled, each with `file:line`. Automations that are turned off are skipped. |
@@ -34,7 +34,8 @@ Dashboards are re-read with the configuration scan (default every 6 h) and whene
 
 | Entity | State | Attributes |
 |---|---|---|
-| `sensor.calibre_monitor_unavailable_entities` | count | `entities`, `offline_devices`, `offline_device_count` |
+| `sensor.calibre_monitor_unavailable_entities` | count | `entities`, `offline_device_count` |
+| `sensor.calibre_monitor_offline_devices` | count | `devices` (each with `entities`, `entity_ids`, `integration`, `since`) |
 | `sensor.calibre_monitor_stale_devices` | count | `devices` (with `hours`, `threshold_hours`, `last_seen`, `source`, `tier`) |
 | `sensor.calibre_monitor_low_batteries` | count | `batteries` (lowest first), `threshold`, `lowest` |
 | `sensor.calibre_monitor_missing_references` | count | `entities`, `actions`, `last_scan`, `files_scanned` |
