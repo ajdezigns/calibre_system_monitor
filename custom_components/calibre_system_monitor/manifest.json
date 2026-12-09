@@ -1,0 +1,13 @@
+{
+  "domain": "calibre_system_monitor",
+  "name": "Calibre Intelligent Living - System Monitor",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/OWNER/calibre_system_monitor",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/OWNER/calibre_system_monitor/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

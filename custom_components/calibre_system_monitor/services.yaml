@@ -6,7 +6,7 @@ report:
       selector:
         boolean:
     file_name:
-      default: home_health_report.txt
+      default: calibre_system_monitor_report.txt
       selector:
         text:
     notify_action:
@@ -14,7 +14,7 @@ report:
       selector:
         text:
     title:
-      default: Home Health
+      default: Calibre Intelligent Living - System Monitor
       selector:
         text:
     chunk_size:

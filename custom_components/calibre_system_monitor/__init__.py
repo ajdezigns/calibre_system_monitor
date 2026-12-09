@@ -1,4 +1,4 @@
-"""Home Health: one place for unavailable entities, stale devices,
+"""Calibre Intelligent Living - System Monitor: one place for unavailable entities, stale devices,
 low batteries and broken config references."""
 
 from __future__ import annotations
@@ -21,14 +21,14 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, SERVICE_REPORT, SERVICE_SCAN
-from .coordinator import HomeHealthCoordinator, build_report, report_text
+from .coordinator import SystemMonitorCoordinator, build_report, report_text
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-type HomeHealthConfigEntry = ConfigEntry[HomeHealthCoordinator]
+type SystemMonitorConfigEntry = ConfigEntry[SystemMonitorCoordinator]
 
 ATTR_CREATE_FILE = "create_file"
 ATTR_FILE_NAME = "file_name"
@@ -39,9 +39,9 @@ ATTR_CHUNK_SIZE = "chunk_size"
 REPORT_SCHEMA = vol.Schema(
     {
         vol.Optional(ATTR_CREATE_FILE, default=False): cv.boolean,
-        vol.Optional(ATTR_FILE_NAME, default="home_health_report.txt"): cv.string,
+        vol.Optional(ATTR_FILE_NAME, default="calibre_system_monitor_report.txt"): cv.string,
         vol.Optional(ATTR_NOTIFY_ACTION): cv.string,
-        vol.Optional(ATTR_TITLE, default="Home Health"): cv.string,
+        vol.Optional(ATTR_TITLE, default="Calibre Intelligent Living - System Monitor"): cv.string,
         vol.Optional(ATTR_CHUNK_SIZE, default=3500): vol.All(
             vol.Coerce(int), vol.Range(min=200)
         ),
@@ -49,10 +49,10 @@ REPORT_SCHEMA = vol.Schema(
 )
 
 
-def _coordinator(hass: HomeAssistant) -> HomeHealthCoordinator:
+def _coordinator(hass: HomeAssistant) -> SystemMonitorCoordinator:
     for entry in hass.config_entries.async_loaded_entries(DOMAIN):
         return entry.runtime_data
-    raise HomeAssistantError("Home Health is not loaded")
+    raise HomeAssistantError("Calibre Intelligent Living - System Monitor is not loaded")
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -108,9 +108,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: HomeHealthConfigEntry) -> bool:
-    """Set up Home Health from a config entry."""
-    coordinator = HomeHealthCoordinator(hass, entry)
+async def async_setup_entry(hass: HomeAssistant, entry: SystemMonitorConfigEntry) -> bool:
+    """Set up Calibre Intelligent Living - System Monitor from a config entry."""
+    coordinator = SystemMonitorCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -118,6 +118,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomeHealthConfigEntry) -
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: HomeHealthConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: SystemMonitorConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

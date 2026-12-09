@@ -1,4 +1,4 @@
-"""Coordinator that runs all Home Health checks."""
+"""Coordinator that runs all Calibre Intelligent Living - System Monitor checks."""
 
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ def _merge(options: dict[str, Any]) -> dict[str, Any]:
     return {**DEFAULT_OPTIONS, **options}
 
 
-class HomeHealthCoordinator(DataUpdateCoordinator[HealthData]):
+class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
     """Runs the checks periodically."""
 
     config_entry: ConfigEntry
@@ -294,7 +294,7 @@ def build_report(data: HealthData) -> dict[str, Any]:
 
 def report_text(report: dict[str, Any]) -> str:
     """Plain-text rendering of a report (for files and notifications)."""
-    lines: list[str] = [f"Home Health report — {report['total_issues']} issue(s)", ""]
+    lines: list[str] = [f"Calibre Intelligent Living - System Monitor report — {report['total_issues']} issue(s)", ""]
 
     def section(title: str, rows: list[str]) -> None:
         lines.append(f"== {title} ({len(rows)}) ==")

@@ -1,11 +1,11 @@
-"""Constants for Home Health."""
+"""Constants for Calibre Intelligent Living - System Monitor."""
 
 from __future__ import annotations
 
 from typing import Final
 
-DOMAIN: Final = "home_health"
-NAME: Final = "Home Health"
+DOMAIN: Final = "calibre_system_monitor"
+NAME: Final = "Calibre Intelligent Living - System Monitor"
 
 EVENT_NEW_ISSUE: Final = f"{DOMAIN}_new_issue"
 

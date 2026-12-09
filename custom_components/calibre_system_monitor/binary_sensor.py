@@ -9,19 +9,20 @@ from homeassistant.components.binary_sensor import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import HomeHealthConfigEntry
-from .entity import HomeHealthEntity
+from . import SystemMonitorConfigEntry
+from .entity import SystemMonitorEntity
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: HomeHealthConfigEntry,
+    entry: SystemMonitorConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     async_add_entities([HealthProblem(entry.runtime_data, "problem")])
 
 
-class HealthProblem(HomeHealthEntity, BinarySensorEntity):
+class HealthProblem(SystemMonitorEntity, BinarySensorEntity):
+    platform_domain = "binary_sensor"
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 
     @property

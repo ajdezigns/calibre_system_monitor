@@ -1,4 +1,4 @@
-"""Tests for Home Health."""
+"""Tests for Calibre Intelligent Living - System Monitor."""
 
 from datetime import timedelta
 from pathlib import Path
@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er, label_registry as lr
 
-from custom_components.home_health.const import DEFAULT_OPTIONS, DOMAIN
+from custom_components.calibre_system_monitor.const import DEFAULT_OPTIONS, DOMAIN
 
 
 async def _setup(hass: HomeAssistant, **opts) -> MockConfigEntry:
@@ -78,18 +78,18 @@ async def test_unavailable_and_battery(hass: HomeAssistant) -> None:
         scan_enabled=False,
     )
 
-    unavail = hass.states.get("sensor.home_health_unavailable_entities")
+    unavail = hass.states.get("sensor.calibre_monitor_unavailable_entities")
     ids = {e["entity_id"] for e in unavail.attributes["entities"]}
     assert ids == {"sensor.broken", "light.mystery"}
     assert unavail.state == "2"
 
-    batt = hass.states.get("sensor.home_health_low_batteries")
+    batt = hass.states.get("sensor.calibre_monitor_low_batteries")
     ids = [b["entity_id"] for b in batt.attributes["batteries"]]
     assert ids == ["sensor.lock_battery", "vacuum.robot", "binary_sensor.smoke_battery"]
     assert batt.attributes["lowest"] == "sensor.lock_battery"
 
-    assert hass.states.get("binary_sensor.home_health_problem").state == "on"
-    assert hass.states.get("sensor.home_health_total_issues").state == "5"
+    assert hass.states.get("binary_sensor.calibre_monitor_problem").state == "on"
+    assert hass.states.get("sensor.calibre_monitor_total_issues").state == "5"
 
 
 async def test_stale_device(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
@@ -112,7 +112,7 @@ async def test_stale_device(hass: HomeAssistant, freezer: FrozenDateTimeFactory)
     freezer.tick(timedelta(hours=50))
     await _setup(hass, scan_enabled=False, stale_battery_hours=48)
 
-    stale = hass.states.get("sensor.home_health_stale_devices")
+    stale = hass.states.get("sensor.calibre_monitor_stale_devices")
     assert stale.state == "1"
     item = stale.attributes["devices"][0]
     assert item["device"] == "Door sensor"
@@ -150,7 +150,7 @@ async def test_config_scan_and_report(hass: HomeAssistant, tmp_path: Path) -> No
     hass.states.async_set("automation.off_one", "off")
 
     await _setup(hass)
-    refs = hass.states.get("sensor.home_health_missing_references")
+    refs = hass.states.get("sensor.calibre_monitor_missing_references")
     assert {e["entity_id"] for e in refs.attributes["entities"]} == {"binary_sensor.gone_motion"}
     assert refs.attributes["entities"][0]["used_in"] == ["automations.yaml:5"]
     assert [a["action"] for a in refs.attributes["actions"]] == ["script.does_not_exist"]
@@ -159,13 +159,13 @@ async def test_config_scan_and_report(hass: HomeAssistant, tmp_path: Path) -> No
         DOMAIN, "report", {"create_file": True}, blocking=True, return_response=True
     )
     assert response["counts"]["missing_entities"] == 1
-    text = (tmp_path / "home_health_report.txt").read_text()
+    text = (tmp_path / "calibre_system_monitor_report.txt").read_text()
     assert "binary_sensor.gone_motion" in text
 
 
 async def test_new_issue_event(hass: HomeAssistant) -> None:
     events = []
-    hass.bus.async_listen("home_health_new_issue", events.append)
+    hass.bus.async_listen("calibre_system_monitor_new_issue", events.append)
     entry = await _setup(hass, scan_enabled=False)
     hass.states.async_set("sensor.new_break", "unavailable")
     await entry.runtime_data.async_refresh()

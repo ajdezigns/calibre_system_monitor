@@ -1,4 +1,4 @@
-"""Count sensors for each Home Health check."""
+"""Count sensors for each Calibre Intelligent Living - System Monitor check."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from homeassistant.components.sensor import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import HomeHealthConfigEntry
+from . import SystemMonitorConfigEntry
 from .const import (
     CONF_BATTERY_ENABLED,
     CONF_BATTERY_THRESHOLD,
@@ -24,7 +24,7 @@ from .const import (
     MAX_ATTR_ITEMS,
 )
 from .coordinator import HealthData
-from .entity import HomeHealthEntity
+from .entity import SystemMonitorEntity
 
 
 def _capped(name: str, items: list[dict]) -> dict[str, Any]:
@@ -104,7 +104,7 @@ SENSORS: tuple[HealthSensorDescription, ...] = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: HomeHealthConfigEntry,
+    entry: SystemMonitorConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
@@ -115,9 +115,10 @@ async def async_setup_entry(
     )
 
 
-class HealthSensor(HomeHealthEntity, SensorEntity):
+class HealthSensor(SystemMonitorEntity, SensorEntity):
     """A count of issues, with the details as attributes."""
 
+    platform_domain = "sensor"
     entity_description: HealthSensorDescription
     _attr_state_class = SensorStateClass.MEASUREMENT
 

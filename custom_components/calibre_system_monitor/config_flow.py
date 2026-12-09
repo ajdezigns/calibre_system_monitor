@@ -1,4 +1,4 @@
-"""Config and options flow for Home Health."""
+"""Config and options flow for Calibre Intelligent Living - System Monitor."""
 
 from __future__ import annotations
 
@@ -89,7 +89,7 @@ def _multi_select(options: list[str]) -> SelectSelector:
     )
 
 
-class HomeHealthConfigFlow(ConfigFlow, domain=DOMAIN):
+class SystemMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
     """Single-instance setup; everything else is in the options."""
 
     VERSION = 1
@@ -120,11 +120,11 @@ class HomeHealthConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry) -> HomeHealthOptionsFlow:
-        return HomeHealthOptionsFlow()
+    def async_get_options_flow(config_entry) -> SystemMonitorOptionsFlow:
+        return SystemMonitorOptionsFlow()
 
 
-class HomeHealthOptionsFlow(OptionsFlowWithReload):
+class SystemMonitorOptionsFlow(OptionsFlowWithReload):
     """A menu with one page per check."""
 
     def __init__(self) -> None:

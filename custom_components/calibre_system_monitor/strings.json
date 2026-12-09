@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Home Health",
+        "title": "Calibre Intelligent Living - System Monitor",
         "description": "Watches for unavailable entities, devices that stopped reporting, low batteries, and entities or actions in your configuration that no longer exist. You can fine-tune every check later under Configure.",
         "data": {
           "battery_threshold": "Low battery threshold"
@@ -13,14 +13,14 @@
       }
     },
     "abort": {
-      "already_configured": "Home Health is already set up.",
-      "single_instance_allowed": "Home Health is already set up."
+      "already_configured": "System Monitor is already set up.",
+      "single_instance_allowed": "System Monitor is already set up."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Home Health options",
+        "title": "System Monitor options",
         "menu_options": {
           "general": "Exclusions and timing (all checks)",
           "unavailable": "Unavailable entities",
