@@ -1,0 +1,151 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Home Health",
+        "description": "Watches for unavailable entities, devices that stopped reporting, low batteries, and entities or actions in your configuration that no longer exist. You can fine-tune every check later under Configure.",
+        "data": {
+          "battery_threshold": "Low battery threshold"
+        },
+        "data_description": {
+          "battery_threshold": "A battery below this level is reported."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Home Health is already set up.",
+      "single_instance_allowed": "Home Health is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Home Health options",
+        "menu_options": {
+          "general": "Exclusions and timing (all checks)",
+          "unavailable": "Unavailable entities",
+          "stale": "Stale devices (stopped reporting)",
+          "battery": "Low batteries",
+          "config_scan": "Configuration scan",
+          "save": "Save and close"
+        }
+      },
+      "general": {
+        "title": "Exclusions and timing",
+        "description": "These exclusions apply to every check.",
+        "data": {
+          "ignore_labels": "Ignore labels",
+          "exclude_entities": "Exclude entities",
+          "exclude_patterns": "Exclude entity ID patterns",
+          "exclude_devices": "Exclude devices",
+          "exclude_areas": "Exclude areas",
+          "exclude_integrations": "Exclude integrations",
+          "startup_delay": "Startup delay",
+          "update_interval": "Check interval"
+        },
+        "data_description": {
+          "ignore_labels": "Entities or devices with any of these labels are skipped.",
+          "exclude_patterns": "Wildcards allowed, for example sensor.*_rssi or *.printer_*.",
+          "exclude_integrations": "Integration domains, for example mobile_app.",
+          "startup_delay": "Wait this long after Home Assistant starts before checking, so integrations can come up.",
+          "update_interval": "How often the unavailable, stale and battery checks run."
+        }
+      },
+      "unavailable": {
+        "title": "Unavailable entities",
+        "data": {
+          "unavailable_enabled": "Enable this check",
+          "include_unknown": "Also report 'unknown' states",
+          "include_diagnostic": "Include diagnostic entities",
+          "unavailable_debounce": "Report after",
+          "ignore_domains": "Ignore domains",
+          "unavailable_exclude_entities": "Exclude entities (this check only)"
+        },
+        "data_description": {
+          "include_unknown": "Buttons, scenes, events and similar stateless entities are never reported as unknown.",
+          "unavailable_debounce": "Only report entities that stayed unavailable this long, to ignore short blips."
+        }
+      },
+      "stale": {
+        "title": "Stale devices",
+        "description": "A device is stale when it still has a value but has not reported for longer than its limit. The device's 'Last seen' sensor is used when it has one (Zigbee2MQTT, Z-Wave JS); otherwise the last time any of its entities reported, which restarts at each Home Assistant restart. Tiers are checked in order; a device matches a tier when it or one of its entities has a tier label. Set hours to 0 to turn a tier off.",
+        "data": {
+          "stale_enabled": "Enable this check",
+          "stale_battery_hours": "Limit for battery-powered devices without a tier",
+          "tier1_labels": "Tier 1 labels",
+          "tier1_hours": "Tier 1 limit",
+          "tier2_labels": "Tier 2 labels",
+          "tier2_hours": "Tier 2 limit",
+          "tier3_labels": "Tier 3 labels",
+          "tier3_hours": "Tier 3 limit",
+          "stale_exclude_devices": "Exclude devices (this check only)"
+        },
+        "data_description": {
+          "stale_battery_hours": "Any device with a battery sensor is checked against this limit. 0 turns it off."
+        }
+      },
+      "battery": {
+        "title": "Low batteries",
+        "data": {
+          "battery_enabled": "Enable this check",
+          "battery_threshold": "Low battery threshold",
+          "battery_include_binary": "Include 'battery low' binary sensors",
+          "battery_include_attribute": "Include battery_level attributes",
+          "battery_exclude_entities": "Exclude battery entities",
+          "battery_exclude_devices": "Exclude devices"
+        },
+        "data_description": {
+          "battery_threshold": "A battery below this percentage is reported.",
+          "battery_include_attribute": "For older integrations that report battery as an attribute instead of a sensor.",
+          "battery_exclude_entities": "For example phones, tablets or a UPS you don't want to hear about."
+        }
+      },
+      "config_scan": {
+        "title": "Configuration scan",
+        "description": "Reads your YAML files (and, optionally, your dashboards) and reports entities and actions they refer to that do not exist. Nothing is changed.",
+        "data": {
+          "scan_enabled": "Enable this check",
+          "scan_interval_hours": "Scan every",
+          "scan_dashboards": "Include dashboards",
+          "scan_skip_disabled_automations": "Skip automations that are turned off",
+          "scan_ignored_files": "Ignored files"
+        },
+        "data_description": {
+          "scan_ignored_files": "Paths relative to the config folder; wildcards allowed, for example packages/old_*.yaml."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "unavailable_entities": { "name": "Unavailable entities" },
+      "stale_devices": { "name": "Stale devices" },
+      "low_batteries": { "name": "Low batteries" },
+      "missing_references": { "name": "Missing references" },
+      "total_issues": { "name": "Total issues" }
+    },
+    "binary_sensor": {
+      "problem": { "name": "Problem" }
+    },
+    "button": {
+      "scan_now": { "name": "Scan now" }
+    }
+  },
+  "services": {
+    "scan": {
+      "name": "Scan",
+      "description": "Runs every check now, including the configuration scan."
+    },
+    "report": {
+      "name": "Report",
+      "description": "Runs every check and returns the full report. Can also write it to a file or send it as a notification.",
+      "fields": {
+        "create_file": { "name": "Create file", "description": "Write the report as text to the config folder." },
+        "file_name": { "name": "File name", "description": "Name of the report file in the config folder." },
+        "notify_action": { "name": "Notify action", "description": "Notification action to send the report with, for example notify.mobile_app_my_phone." },
+        "title": { "name": "Title", "description": "Notification title." },
+        "chunk_size": { "name": "Chunk size", "description": "Long reports are split into messages of at most this many characters." }
+      }
+    }
+  }
+}

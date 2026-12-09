@@ -1,0 +1,21 @@
+{
+  "entity": {
+    "sensor": {
+      "unavailable_entities": { "default": "mdi:lan-disconnect" },
+      "stale_devices": { "default": "mdi:timer-sand-paused" },
+      "low_batteries": { "default": "mdi:battery-alert-variant-outline" },
+      "missing_references": { "default": "mdi:file-question-outline" },
+      "total_issues": { "default": "mdi:stethoscope" }
+    },
+    "binary_sensor": {
+      "problem": { "default": "mdi:heart-pulse" }
+    },
+    "button": {
+      "scan_now": { "default": "mdi:magnify-scan" }
+    }
+  },
+  "services": {
+    "scan": { "service": "mdi:magnify-scan" },
+    "report": { "service": "mdi:clipboard-text-search-outline" }
+  }
+}

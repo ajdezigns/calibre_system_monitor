@@ -1,0 +1,26 @@
+scan:
+report:
+  fields:
+    create_file:
+      default: false
+      selector:
+        boolean:
+    file_name:
+      default: home_health_report.txt
+      selector:
+        text:
+    notify_action:
+      example: notify.mobile_app_my_phone
+      selector:
+        text:
+    title:
+      default: Home Health
+      selector:
+        text:
+    chunk_size:
+      default: 3500
+      selector:
+        number:
+          min: 200
+          max: 20000
+          mode: box

@@ -1,0 +1,129 @@
+"""Constants for Home Health."""
+
+from __future__ import annotations
+
+from typing import Final
+
+DOMAIN: Final = "home_health"
+NAME: Final = "Home Health"
+
+EVENT_NEW_ISSUE: Final = f"{DOMAIN}_new_issue"
+
+SERVICE_SCAN: Final = "scan"
+SERVICE_REPORT: Final = "report"
+
+# Categories of issues
+CAT_UNAVAILABLE: Final = "unavailable"
+CAT_STALE: Final = "stale"
+CAT_BATTERY: Final = "battery"
+CAT_MISSING_ENTITY: Final = "missing_entity"
+CAT_MISSING_ACTION: Final = "missing_action"
+
+# ---- General options ----
+CONF_IGNORE_LABELS: Final = "ignore_labels"
+CONF_EXCLUDE_ENTITIES: Final = "exclude_entities"
+CONF_EXCLUDE_PATTERNS: Final = "exclude_patterns"
+CONF_EXCLUDE_DEVICES: Final = "exclude_devices"
+CONF_EXCLUDE_AREAS: Final = "exclude_areas"
+CONF_EXCLUDE_INTEGRATIONS: Final = "exclude_integrations"
+CONF_STARTUP_DELAY: Final = "startup_delay"
+CONF_UPDATE_INTERVAL: Final = "update_interval"
+
+# ---- Unavailable check ----
+CONF_UNAVAILABLE_ENABLED: Final = "unavailable_enabled"
+CONF_INCLUDE_UNKNOWN: Final = "include_unknown"
+CONF_UNAVAILABLE_DEBOUNCE: Final = "unavailable_debounce"
+CONF_IGNORE_DOMAINS: Final = "ignore_domains"
+CONF_UNAVAILABLE_EXCLUDE_ENTITIES: Final = "unavailable_exclude_entities"
+CONF_INCLUDE_DIAGNOSTIC: Final = "include_diagnostic"
+
+# ---- Stale (frozen) device check ----
+CONF_STALE_ENABLED: Final = "stale_enabled"
+CONF_STALE_BATTERY_HOURS: Final = "stale_battery_hours"
+CONF_STALE_EXCLUDE_DEVICES: Final = "stale_exclude_devices"
+CONF_TIER_LABELS: Final = "tier{}_labels"
+CONF_TIER_HOURS: Final = "tier{}_hours"
+TIER_COUNT: Final = 3
+DEFAULT_TIER_HOURS: Final = (8, 24, 72)
+
+# ---- Battery check ----
+CONF_BATTERY_ENABLED: Final = "battery_enabled"
+CONF_BATTERY_THRESHOLD: Final = "battery_threshold"
+CONF_BATTERY_INCLUDE_BINARY: Final = "battery_include_binary"
+CONF_BATTERY_INCLUDE_ATTRIBUTE: Final = "battery_include_attribute"
+CONF_BATTERY_EXCLUDE_ENTITIES: Final = "battery_exclude_entities"
+CONF_BATTERY_EXCLUDE_DEVICES: Final = "battery_exclude_devices"
+
+# ---- Config reference scan ----
+CONF_SCAN_ENABLED: Final = "scan_enabled"
+CONF_SCAN_INTERVAL_HOURS: Final = "scan_interval_hours"
+CONF_SCAN_DASHBOARDS: Final = "scan_dashboards"
+CONF_SCAN_IGNORED_FILES: Final = "scan_ignored_files"
+CONF_SCAN_SKIP_DISABLED_AUTOMATIONS: Final = "scan_skip_disabled_automations"
+
+DEFAULT_SCAN_IGNORED_FILES: Final = [
+    "secrets.yaml",
+    "blueprints/*",
+    "esphome/*",
+    "custom_components/*",
+    "www/*",
+]
+
+# Domains whose "unknown" state is normal (they are stateless until used).
+STATELESS_DOMAINS: Final = frozenset(
+    {
+        "ai_task",
+        "assist_satellite",
+        "button",
+        "conversation",
+        "event",
+        "image",
+        "input_button",
+        "notify",
+        "scene",
+        "stt",
+        "tts",
+        "wake_word",
+    }
+)
+
+DEFAULT_OPTIONS: Final[dict] = {
+    # general
+    CONF_IGNORE_LABELS: [],
+    CONF_EXCLUDE_ENTITIES: [],
+    CONF_EXCLUDE_PATTERNS: [],
+    CONF_EXCLUDE_DEVICES: [],
+    CONF_EXCLUDE_AREAS: [],
+    CONF_EXCLUDE_INTEGRATIONS: [],
+    CONF_STARTUP_DELAY: 120,
+    CONF_UPDATE_INTERVAL: 60,
+    # unavailable
+    CONF_UNAVAILABLE_ENABLED: True,
+    CONF_INCLUDE_UNKNOWN: True,
+    CONF_UNAVAILABLE_DEBOUNCE: 3,
+    CONF_IGNORE_DOMAINS: [],
+    CONF_UNAVAILABLE_EXCLUDE_ENTITIES: [],
+    CONF_INCLUDE_DIAGNOSTIC: True,
+    # stale
+    CONF_STALE_ENABLED: True,
+    CONF_STALE_BATTERY_HOURS: 48,
+    CONF_STALE_EXCLUDE_DEVICES: [],
+    **{CONF_TIER_LABELS.format(i + 1): [] for i in range(TIER_COUNT)},
+    **{CONF_TIER_HOURS.format(i + 1): DEFAULT_TIER_HOURS[i] for i in range(TIER_COUNT)},
+    # battery
+    CONF_BATTERY_ENABLED: True,
+    CONF_BATTERY_THRESHOLD: 10,
+    CONF_BATTERY_INCLUDE_BINARY: True,
+    CONF_BATTERY_INCLUDE_ATTRIBUTE: True,
+    CONF_BATTERY_EXCLUDE_ENTITIES: [],
+    CONF_BATTERY_EXCLUDE_DEVICES: [],
+    # config scan
+    CONF_SCAN_ENABLED: True,
+    CONF_SCAN_INTERVAL_HOURS: 6,
+    CONF_SCAN_DASHBOARDS: True,
+    CONF_SCAN_IGNORED_FILES: DEFAULT_SCAN_IGNORED_FILES,
+    CONF_SCAN_SKIP_DISABLED_AUTOMATIONS: True,
+}
+
+# Max list items kept in a sensor's attributes (the full list is in the report).
+MAX_ATTR_ITEMS: Final = 100

@@ -1,0 +1,173 @@
+"""Tests for Home Health."""
+
+from datetime import timedelta
+from pathlib import Path
+
+from freezegun.api import FrozenDateTimeFactory
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr, entity_registry as er, label_registry as lr
+
+from custom_components.home_health.const import DEFAULT_OPTIONS, DOMAIN
+
+
+async def _setup(hass: HomeAssistant, **opts) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        options={**DEFAULT_OPTIONS, "startup_delay": 0, "unavailable_debounce": 0, **opts},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_config_flow(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"battery_threshold": 15})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"]["battery_threshold"] == 15
+
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "battery"})
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "battery_enabled": True,
+            "battery_threshold": 20,
+            "battery_include_binary": False,
+            "battery_include_attribute": True,
+            "battery_exclude_entities": ["sensor.phone_battery"],
+        },
+    )
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "save"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["battery_threshold"] == 20
+    assert entry.options["battery_exclude_entities"] == ["sensor.phone_battery"]
+    assert entry.options["battery_exclude_devices"] == []
+
+
+async def test_unavailable_and_battery(hass: HomeAssistant) -> None:
+    ent_reg = er.async_get(hass)
+    label = lr.async_get(hass).async_create("ignored")
+    ent_reg.async_get_or_create("sensor", "test", "ignored1", suggested_object_id="ignored_thing")
+    ent_reg.async_update_entity("sensor.ignored_thing", labels={label.label_id})
+
+    hass.states.async_set("sensor.broken", "unavailable")
+    hass.states.async_set("sensor.ignored_thing", "unavailable")
+    hass.states.async_set("light.mystery", "unknown")
+    hass.states.async_set("button.doorbell", "unknown")  # stateless: not reported
+    hass.states.async_set("sensor.lock_battery", "5", {"device_class": "battery", "unit_of_measurement": "%"})
+    hass.states.async_set("sensor.remote_battery", "55", {"device_class": "battery", "unit_of_measurement": "%"})
+    hass.states.async_set("sensor.phone_battery", "3", {"device_class": "battery", "unit_of_measurement": "%"})
+    hass.states.async_set("binary_sensor.smoke_battery", "on", {"device_class": "battery"})
+    hass.states.async_set("vacuum.robot", "docked", {"battery_level": 8})
+
+    await _setup(
+        hass,
+        ignore_labels=[label.label_id],
+        battery_exclude_entities=["sensor.phone_battery"],
+        scan_enabled=False,
+    )
+
+    unavail = hass.states.get("sensor.home_health_unavailable_entities")
+    ids = {e["entity_id"] for e in unavail.attributes["entities"]}
+    assert ids == {"sensor.broken", "light.mystery"}
+    assert unavail.state == "2"
+
+    batt = hass.states.get("sensor.home_health_low_batteries")
+    ids = [b["entity_id"] for b in batt.attributes["batteries"]]
+    assert ids == ["sensor.lock_battery", "vacuum.robot", "binary_sensor.smoke_battery"]
+    assert batt.attributes["lowest"] == "sensor.lock_battery"
+
+    assert hass.states.get("binary_sensor.home_health_problem").state == "on"
+    assert hass.states.get("sensor.home_health_total_issues").state == "5"
+
+
+async def test_stale_device(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    other = MockConfigEntry(domain="zha_fake")
+    other.add_to_hass(hass)
+    await hass.config_entries.async_setup(other.entry_id)
+    from homeassistant.config_entries import ConfigEntryState
+    other.mock_state(hass, ConfigEntryState.LOADED)
+
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    device = dev_reg.async_get_or_create(config_entry_id=other.entry_id, identifiers={("zha_fake", "1")}, name="Door sensor")
+    ent_reg.async_get_or_create("sensor", "zha_fake", "b1", device_id=device.id, config_entry=other,
+                                suggested_object_id="door_battery")
+    ent_reg.async_get_or_create("binary_sensor", "zha_fake", "d1", device_id=device.id, config_entry=other,
+                                suggested_object_id="door")
+    hass.states.async_set("sensor.door_battery", "80", {"device_class": "battery", "unit_of_measurement": "%"})
+    hass.states.async_set("binary_sensor.door", "off")
+
+    freezer.tick(timedelta(hours=50))
+    await _setup(hass, scan_enabled=False, stale_battery_hours=48)
+
+    stale = hass.states.get("sensor.home_health_stale_devices")
+    assert stale.state == "1"
+    item = stale.attributes["devices"][0]
+    assert item["device"] == "Door sensor"
+    assert item["tier"] == "battery"
+    assert item["source"] == "last_reported"
+
+
+async def test_config_scan_and_report(hass: HomeAssistant, tmp_path: Path) -> None:
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / "automations.yaml").write_text(
+        "- id: '1'\n"
+        "  alias: Lights\n"
+        "  triggers:\n"
+        "    - trigger: state\n"
+        "      entity_id: binary_sensor.gone_motion  # a comment light.in_comment\n"
+        "  actions:\n"
+        "    - action: light.turn_on\n"
+        "      target:\n"
+        "        entity_id: light.kitchen\n"
+        "    - action: script.does_not_exist\n"
+        "- id: '2'\n"
+        "  alias: Off one\n"
+        "  actions:\n"
+        "    - action: light.turn_on\n"
+        "      target:\n"
+        "        entity_id: light.only_in_disabled\n"
+    )
+    (tmp_path / "configuration.yaml").write_text("input_number: !include input_number.yaml\n")
+    (tmp_path / "secrets.yaml").write_text("x: sensor.secret_thing\n")
+    hass.states.async_set("light.kitchen", "on")
+    hass.services.async_register("light", "turn_on", lambda call: None)
+
+    ent_reg = er.async_get(hass)
+    ent_reg.async_get_or_create("automation", "automation", "2", suggested_object_id="off_one")
+    hass.states.async_set("automation.off_one", "off")
+
+    await _setup(hass)
+    refs = hass.states.get("sensor.home_health_missing_references")
+    assert {e["entity_id"] for e in refs.attributes["entities"]} == {"binary_sensor.gone_motion"}
+    assert refs.attributes["entities"][0]["used_in"] == ["automations.yaml:5"]
+    assert [a["action"] for a in refs.attributes["actions"]] == ["script.does_not_exist"]
+
+    response = await hass.services.async_call(
+        DOMAIN, "report", {"create_file": True}, blocking=True, return_response=True
+    )
+    assert response["counts"]["missing_entities"] == 1
+    text = (tmp_path / "home_health_report.txt").read_text()
+    assert "binary_sensor.gone_motion" in text
+
+
+async def test_new_issue_event(hass: HomeAssistant) -> None:
+    events = []
+    hass.bus.async_listen("home_health_new_issue", events.append)
+    entry = await _setup(hass, scan_enabled=False)
+    hass.states.async_set("sensor.new_break", "unavailable")
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert [e.data["id"] for e in events] == ["sensor.new_break"]

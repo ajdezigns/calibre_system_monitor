@@ -1,0 +1,233 @@
+"""Config and options flow for Home Health."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.config_entries import (
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
+from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.selector import (
+    AreaSelector,
+    AreaSelectorConfig,
+    BooleanSelector,
+    DeviceSelector,
+    DeviceSelectorConfig,
+    EntitySelector,
+    EntitySelectorConfig,
+    LabelSelector,
+    LabelSelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
+    TextSelector,
+    TextSelectorConfig,
+)
+
+from .const import (
+    CONF_BATTERY_ENABLED,
+    CONF_BATTERY_EXCLUDE_DEVICES,
+    CONF_BATTERY_EXCLUDE_ENTITIES,
+    CONF_BATTERY_INCLUDE_ATTRIBUTE,
+    CONF_BATTERY_INCLUDE_BINARY,
+    CONF_BATTERY_THRESHOLD,
+    CONF_EXCLUDE_AREAS,
+    CONF_EXCLUDE_DEVICES,
+    CONF_EXCLUDE_ENTITIES,
+    CONF_EXCLUDE_INTEGRATIONS,
+    CONF_EXCLUDE_PATTERNS,
+    CONF_IGNORE_DOMAINS,
+    CONF_IGNORE_LABELS,
+    CONF_INCLUDE_DIAGNOSTIC,
+    CONF_INCLUDE_UNKNOWN,
+    CONF_SCAN_DASHBOARDS,
+    CONF_SCAN_ENABLED,
+    CONF_SCAN_IGNORED_FILES,
+    CONF_SCAN_INTERVAL_HOURS,
+    CONF_SCAN_SKIP_DISABLED_AUTOMATIONS,
+    CONF_STALE_BATTERY_HOURS,
+    CONF_STALE_ENABLED,
+    CONF_STALE_EXCLUDE_DEVICES,
+    CONF_STARTUP_DELAY,
+    CONF_TIER_HOURS,
+    CONF_TIER_LABELS,
+    CONF_UNAVAILABLE_DEBOUNCE,
+    CONF_UNAVAILABLE_ENABLED,
+    CONF_UNAVAILABLE_EXCLUDE_ENTITIES,
+    CONF_UPDATE_INTERVAL,
+    DEFAULT_OPTIONS,
+    DOMAIN,
+    NAME,
+    TIER_COUNT,
+)
+
+
+def _num(lo: float, hi: float, step: float = 1, unit: str | None = None) -> NumberSelector:
+    return NumberSelector(
+        NumberSelectorConfig(min=lo, max=hi, step=step, unit_of_measurement=unit, mode=NumberSelectorMode.BOX)
+    )
+
+
+_ENTITIES = EntitySelector(EntitySelectorConfig(multiple=True))
+_DEVICES = DeviceSelector(DeviceSelectorConfig(multiple=True))
+_LABELS = LabelSelector(LabelSelectorConfig(multiple=True))
+_TEXTS = TextSelector(TextSelectorConfig(multiple=True))
+_BOOL = BooleanSelector()
+
+
+def _multi_select(options: list[str]) -> SelectSelector:
+    return SelectSelector(
+        SelectSelectorConfig(options=sorted(set(options)), multiple=True, custom_value=True, sort=True)
+    )
+
+
+class HomeHealthConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Single-instance setup; everything else is in the options."""
+
+    VERSION = 1
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        await self.async_set_unique_id(DOMAIN)
+        self._abort_if_unique_id_configured()
+        if user_input is not None:
+            return self.async_create_entry(
+                title=NAME,
+                data={},
+                options={
+                    **DEFAULT_OPTIONS,
+                    CONF_BATTERY_THRESHOLD: user_input[CONF_BATTERY_THRESHOLD],
+                },
+            )
+        return self.async_show_form(
+            step_id="user",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_BATTERY_THRESHOLD,
+                        default=DEFAULT_OPTIONS[CONF_BATTERY_THRESHOLD],
+                    ): _num(1, 100, unit="%"),
+                }
+            ),
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry) -> HomeHealthOptionsFlow:
+        return HomeHealthOptionsFlow()
+
+
+class HomeHealthOptionsFlow(OptionsFlowWithReload):
+    """A menu with one page per check."""
+
+    def __init__(self) -> None:
+        self._options: dict[str, Any] | None = None
+
+    @property
+    def opts(self) -> dict[str, Any]:
+        if self._options is None:
+            self._options = {**DEFAULT_OPTIONS, **self.config_entry.options}
+        return self._options
+
+    async def async_step_init(self, user_input=None) -> ConfigFlowResult:
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=["general", "unavailable", "stale", "battery", "config_scan", "save"],
+        )
+
+    async def async_step_save(self, user_input=None) -> ConfigFlowResult:
+        return self.async_create_entry(data=self.opts)
+
+    async def _page(self, step_id: str, schema: dict, user_input) -> ConfigFlowResult:
+        if user_input is not None:
+            # Multi-selects left empty are omitted by the frontend: reset them.
+            for key in schema:
+                name = key.schema if hasattr(key, "schema") else key
+                if isinstance(DEFAULT_OPTIONS.get(name), list) and name not in user_input:
+                    user_input[name] = []
+            self.opts.update(user_input)
+            return await self.async_step_init()
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), self.opts),
+        )
+
+    # ---- pages ------------------------------------------------------------
+    async def async_step_general(self, user_input=None) -> ConfigFlowResult:
+        integrations = [
+            e.platform for e in er.async_get(self.hass).entities.values()
+        ]
+        return await self._page(
+            "general",
+            {
+                vol.Optional(CONF_IGNORE_LABELS): _LABELS,
+                vol.Optional(CONF_EXCLUDE_ENTITIES): _ENTITIES,
+                vol.Optional(CONF_EXCLUDE_PATTERNS): _TEXTS,
+                vol.Optional(CONF_EXCLUDE_DEVICES): _DEVICES,
+                vol.Optional(CONF_EXCLUDE_AREAS): AreaSelector(AreaSelectorConfig(multiple=True)),
+                vol.Optional(CONF_EXCLUDE_INTEGRATIONS): _multi_select(integrations),
+                vol.Required(CONF_STARTUP_DELAY): _num(0, 3600, unit="s"),
+                vol.Required(CONF_UPDATE_INTERVAL): _num(15, 3600, unit="s"),
+            },
+            user_input,
+        )
+
+    async def async_step_unavailable(self, user_input=None) -> ConfigFlowResult:
+        domains = [s.domain for s in self.hass.states.async_all()]
+        return await self._page(
+            "unavailable",
+            {
+                vol.Required(CONF_UNAVAILABLE_ENABLED): _BOOL,
+                vol.Required(CONF_INCLUDE_UNKNOWN): _BOOL,
+                vol.Required(CONF_INCLUDE_DIAGNOSTIC): _BOOL,
+                vol.Required(CONF_UNAVAILABLE_DEBOUNCE): _num(0, 1440, unit="min"),
+                vol.Optional(CONF_IGNORE_DOMAINS): _multi_select(domains),
+                vol.Optional(CONF_UNAVAILABLE_EXCLUDE_ENTITIES): _ENTITIES,
+            },
+            user_input,
+        )
+
+    async def async_step_stale(self, user_input=None) -> ConfigFlowResult:
+        schema: dict = {
+            vol.Required(CONF_STALE_ENABLED): _BOOL,
+            vol.Required(CONF_STALE_BATTERY_HOURS): _num(0, 720, unit="h"),
+        }
+        for i in range(1, TIER_COUNT + 1):
+            schema[vol.Optional(CONF_TIER_LABELS.format(i))] = _LABELS
+            schema[vol.Required(CONF_TIER_HOURS.format(i))] = _num(0, 720, 0.5, "h")
+        schema[vol.Optional(CONF_STALE_EXCLUDE_DEVICES)] = _DEVICES
+        return await self._page("stale", schema, user_input)
+
+    async def async_step_battery(self, user_input=None) -> ConfigFlowResult:
+        return await self._page(
+            "battery",
+            {
+                vol.Required(CONF_BATTERY_ENABLED): _BOOL,
+                vol.Required(CONF_BATTERY_THRESHOLD): _num(1, 100, unit="%"),
+                vol.Required(CONF_BATTERY_INCLUDE_BINARY): _BOOL,
+                vol.Required(CONF_BATTERY_INCLUDE_ATTRIBUTE): _BOOL,
+                vol.Optional(CONF_BATTERY_EXCLUDE_ENTITIES): _ENTITIES,
+                vol.Optional(CONF_BATTERY_EXCLUDE_DEVICES): _DEVICES,
+            },
+            user_input,
+        )
+
+    async def async_step_config_scan(self, user_input=None) -> ConfigFlowResult:
+        return await self._page(
+            "config_scan",
+            {
+                vol.Required(CONF_SCAN_ENABLED): _BOOL,
+                vol.Required(CONF_SCAN_INTERVAL_HOURS): _num(1, 168, unit="h"),
+                vol.Required(CONF_SCAN_DASHBOARDS): _BOOL,
+                vol.Required(CONF_SCAN_SKIP_DISABLED_AUTOMATIONS): _BOOL,
+                vol.Optional(CONF_SCAN_IGNORED_FILES): _TEXTS,
+            },
+            user_input,
+        )
