@@ -100,6 +100,18 @@ CONF_REPORT_NEW_CATEGORIES: Final = "report_new_categories"
 CONF_REPORT_MIN_GAP: Final = "report_min_gap_hours"
 CONF_REPORT_HTML: Final = "report_html"
 CONF_REPORT_INCLUDE_UNAVAILABLE: Final = "report_include_unavailable"
+# Built-in e-mail (SMTP), e.g. Brevo: smtp-relay.brevo.com:587 with STARTTLS.
+REPORT_ACTION_EMAIL: Final = "email"
+CONF_SMTP_HOST: Final = "smtp_host"
+CONF_SMTP_PORT: Final = "smtp_port"
+CONF_SMTP_ENCRYPTION: Final = "smtp_encryption"
+CONF_SMTP_USERNAME: Final = "smtp_username"
+CONF_SMTP_PASSWORD: Final = "smtp_password"
+CONF_SMTP_SENDER: Final = "smtp_sender"
+CONF_SMTP_SENDER_NAME: Final = "smtp_sender_name"
+CONF_SMTP_RECIPIENTS: Final = "smtp_recipients"
+SMTP_ENCRYPTIONS: Final = ("starttls", "tls", "none")
+
 REPORT_CATEGORIES: Final = (
     "offline_device", "battery", "stale", "missing_entity", "missing_action", "unavailable",
 )
@@ -179,6 +191,14 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_REPORT_MIN_GAP: 6,
     CONF_REPORT_HTML: True,
     CONF_REPORT_INCLUDE_UNAVAILABLE: True,
+    CONF_SMTP_HOST: "smtp-relay.brevo.com",
+    CONF_SMTP_PORT: 587,
+    CONF_SMTP_ENCRYPTION: "starttls",
+    CONF_SMTP_USERNAME: "",
+    CONF_SMTP_PASSWORD: "",
+    CONF_SMTP_SENDER: "",
+    CONF_SMTP_SENDER_NAME: "Calibre System Monitor",
+    CONF_SMTP_RECIPIENTS: [],
 }
 
 # Max list items kept in a sensor's attributes (the full list is in the report).

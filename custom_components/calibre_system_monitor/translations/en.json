@@ -29,7 +29,8 @@
           "battery": "Low batteries",
           "config_scan": "Configuration scan",
           "save": "Save and close",
-          "report": "Report e-mail (daily / as needed)"
+          "report": "Report e-mail (daily / as needed)",
+          "email": "E-mail server (Brevo / SMTP)"
         }
       },
       "general": {
@@ -145,7 +146,7 @@
       },
       "report": {
         "title": "Report e-mail",
-        "description": "Sends the report through a notify action. For e-mail, set up an e-mail notifier first (for example the SMTP integration) and pick its notify action here. Until then the report goes to Home Assistant's notifications.",
+        "description": "Sends the report by e-mail or through a notify action. To use e-mail, pick \"E-mail (built-in sender)\" under Send with, then fill in the E-mail server page. Until that is done, reports go to Home Assistant's notifications.",
         "data": {
           "report_notify_action": "Send with",
           "report_title": "Subject",
@@ -159,10 +160,30 @@
           "report_include_unavailable": "Include unavailable entities in the e-mail"
         },
         "data_description": {
-          "report_notify_action": "A notify action, for example notify.email_me. E-mail notifiers get the formatted report; others get a short summary.",
+          "report_notify_action": "E-mail (built-in sender) uses the E-mail server page. You can also pick a notify action, for example a phone; it gets a short summary when HTML is off.",
           "report_on_new": "Each new issue is reported once. If it clears and comes back, it is reported again.",
           "report_min_gap_hours": "New issues found sooner wait and go out together in the next report.",
           "report_html": "Turn off for push notifications: they then get a short summary."
+        }
+      },
+      "email": {
+        "title": "E-mail server",
+        "description": "For Brevo: in Brevo go to SMTP & API → SMTP. Use the SMTP login shown there as Username and generate an SMTP key as Password. The sender must be an address you verified in Brevo (Senders, domains & dedicated IPs).",
+        "data": {
+          "smtp_host": "Server",
+          "smtp_port": "Port",
+          "smtp_encryption": "Encryption",
+          "smtp_username": "Username (SMTP login)",
+          "smtp_password": "Password (SMTP key)",
+          "smtp_sender": "From address",
+          "smtp_sender_name": "From name",
+          "smtp_recipients": "Send to"
+        },
+        "data_description": {
+          "smtp_host": "Brevo: smtp-relay.brevo.com",
+          "smtp_port": "Brevo: 587 with STARTTLS (or 465 with TLS).",
+          "smtp_sender": "Must be verified in Brevo. Leave empty to use the username.",
+          "smtp_recipients": "One or more addresses."
         }
       }
     }
@@ -250,6 +271,13 @@
         "missing_entity": "Missing entities in config",
         "missing_action": "Missing actions in config",
         "unavailable": "Unavailable entities (noisy)"
+      }
+    },
+    "smtp_encryption": {
+      "options": {
+        "starttls": "STARTTLS (port 587)",
+        "tls": "TLS (port 465)",
+        "none": "None"
       }
     }
   }

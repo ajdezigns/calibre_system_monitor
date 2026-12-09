@@ -61,6 +61,21 @@ Under **Configure → Report e-mail**:
 - **As needed**: a report is sent when new issues appear (offline devices, low batteries, stale devices and missing references by default). Each issue is reported once, and again only if it clears and comes back. New issues found within the minimum gap (default 6 h) wait and go out together.
 - E-mail notifiers get a formatted HTML report with a plain-text copy; turn **Formatted (HTML) e-mail** off for push notifications, which then get a short summary.
 
+### Built-in e-mail (Brevo or any SMTP server)
+
+No e-mail integration is needed: pick **E-mail (built-in sender)** under *Send with*, then fill in **Configure → E-mail server**. For a free [Brevo](https://www.brevo.com) account:
+
+| Field | Value |
+|---|---|
+| Server | `smtp-relay.brevo.com` |
+| Port / Encryption | `587` / STARTTLS |
+| Username | the SMTP login from Brevo → SMTP & API → SMTP |
+| Password | an SMTP key generated on the same page |
+| From address | an address verified in Brevo (Senders, domains & dedicated IPs) |
+| Send to | one or more addresses |
+
+Until the login and key are filled in, reports go to Home Assistant's notifications with a note saying why.
+
 `calibre_system_monitor.send_report` sends it right away (optionally with another `notify_action`).
 
 ## Event

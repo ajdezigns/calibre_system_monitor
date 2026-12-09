@@ -459,3 +459,36 @@ async def test_report_during_grace_is_not_the_baseline(hass: HomeAssistant, free
     await hass.services.async_call(DOMAIN, "scan", blocking=True)  # first run after grace: baseline only
     await hass.async_block_till_done()
     assert len(calls) == 1
+
+
+async def test_builtin_email(hass: HomeAssistant) -> None:
+    from unittest.mock import patch
+
+    from homeassistant.components import persistent_notification as pn
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "persistent_notification", {})
+    sent: list[tuple] = []
+    hass.states.async_set("sensor.lock_battery", "5", {"device_class": "battery", "unit_of_measurement": "%"})
+    # Not set up yet: falls back to Home Assistant's notifications.
+    await _setup(hass, scan_enabled=False, report_notify_action="email", report_on_new=False,
+                 smtp_recipients=["me@example.com"])
+    with patch("custom_components.calibre_system_monitor.report_mail._smtp_send",
+               side_effect=lambda *a: sent.append(a)):
+        await hass.services.async_call(DOMAIN, "send_report", blocking=True)
+        await hass.async_block_till_done()
+        assert sent == []
+        notes = pn._async_get_or_create_notifications(hass)
+        assert any("E-mail not sent" in n["message"] for n in notes.values())
+
+        entry = hass.config_entries.async_entries(DOMAIN)[0]
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, "smtp_username": "u@smtp-brevo.com", "smtp_password": "key"}
+        )
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.services.async_call(DOMAIN, "send_report", blocking=True)
+    assert len(sent) == 1
+    options, subject, text, html = sent[0]
+    assert options["smtp_recipients"] == ["me@example.com"]
+    assert subject.startswith("Calibre Intelligent Living")
+    assert "1 low batteries" in text and "<h2>Low batteries (1)</h2>" in html

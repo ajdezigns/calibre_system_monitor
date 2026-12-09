@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import smtplib
+import ssl
 from collections import defaultdict
+from email.message import EmailMessage
+from email.utils import formataddr, make_msgid
 from html import escape
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.util import dt as dt_util, slugify
+from homeassistant.util import dt as dt_util
+from homeassistant.util import slugify
 
 MAX_ROWS = 300  # per section, keeps the mail a sensible size
 
@@ -165,6 +170,66 @@ def summary_text(report: dict[str, Any], new_items: list[str] | None = None) -> 
         if len(new_items) > 20:
             lines.append(f"- … and {len(new_items) - 20} more")
     return "\n".join(lines)
+
+
+class EmailNotConfigured(HomeAssistantError):
+    """The built-in e-mail sender has no login or recipients yet."""
+
+
+def _smtp_send(o: dict[str, Any], subject: str, text: str, html: str | None) -> None:
+    """Blocking: send one message (runs in the executor)."""
+    sender = o["smtp_sender"] or o["smtp_username"]
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = formataddr((o.get("smtp_sender_name") or "", sender))
+    msg["To"] = ", ".join(o["smtp_recipients"])
+    msg["Message-ID"] = make_msgid(domain=sender.rpartition("@")[2] or None)
+    msg.set_content(text)
+    if html:
+        msg.add_alternative(html, subtype="html")
+    host, port, enc = o["smtp_host"], int(o["smtp_port"]), o["smtp_encryption"]
+    context = ssl.create_default_context()
+    if enc == "tls":
+        server: smtplib.SMTP = smtplib.SMTP_SSL(host, port, timeout=30, context=context)
+    else:
+        server = smtplib.SMTP(host, port, timeout=30)
+    try:
+        if enc == "starttls":
+            server.starttls(context=context)
+        if o["smtp_username"]:
+            server.login(o["smtp_username"], o["smtp_password"])
+        server.send_message(msg)
+    finally:
+        try:
+            server.quit()
+        except smtplib.SMTPException:
+            pass
+
+
+async def async_send_email(
+    hass: HomeAssistant,
+    options: dict[str, Any],
+    title: str,
+    report: dict[str, Any],
+    *,
+    full_text: str,
+    html: bool,
+    include_unavailable: bool,
+    new_items: list[str] | None = None,
+) -> None:
+    """Send the report with the built-in SMTP sender."""
+    if not (options.get("smtp_host") and options.get("smtp_recipients")):
+        raise EmailNotConfigured("E-mail has no server or recipients yet")
+    if not (options.get("smtp_username") and options.get("smtp_password")):
+        raise EmailNotConfigured("E-mail has no SMTP login or key yet")
+    text = summary_text(report, new_items) + "\n\n" + full_text
+    body = render_html(report, title, new_items, include_unavailable) if html else None
+    try:
+        await hass.async_add_executor_job(_smtp_send, options, title, text, body)
+    except smtplib.SMTPAuthenticationError as err:
+        raise HomeAssistantError(f"E-mail login was refused by {options['smtp_host']}: check the SMTP login and key") from err
+    except (smtplib.SMTPException, OSError) as err:
+        raise HomeAssistantError(f"Could not send e-mail via {options['smtp_host']}: {err}") from err
 
 
 async def async_send(

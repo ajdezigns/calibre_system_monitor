@@ -29,6 +29,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     TextSelector,
     TextSelectorConfig,
+    TextSelectorType,
     TimeSelector,
 )
 
@@ -68,6 +69,14 @@ from .const import (
     CONF_SCAN_IGNORED_FILES,
     CONF_SCAN_INTERVAL_HOURS,
     CONF_SCAN_SKIP_DISABLED_AUTOMATIONS,
+    CONF_SMTP_ENCRYPTION,
+    CONF_SMTP_HOST,
+    CONF_SMTP_PASSWORD,
+    CONF_SMTP_PORT,
+    CONF_SMTP_RECIPIENTS,
+    CONF_SMTP_SENDER,
+    CONF_SMTP_SENDER_NAME,
+    CONF_SMTP_USERNAME,
     CONF_STALE_BATTERY_HOURS,
     CONF_STALE_ENABLED,
     CONF_STALE_EXCLUDE_DEVICES,
@@ -85,7 +94,9 @@ from .const import (
     DEFAULT_OPTIONS,
     DOMAIN,
     NAME,
+    REPORT_ACTION_EMAIL,
     REPORT_CATEGORIES,
+    SMTP_ENCRYPTIONS,
     TIER_COUNT,
 )
 
@@ -159,7 +170,7 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
         return self.async_show_menu(
             step_id="init",
-            menu_options=["general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "save"],
+            menu_options=["general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "email", "save"],
         )
 
     async def async_step_save(self, user_input=None) -> ConfigFlowResult:
@@ -274,11 +285,14 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
     async def async_step_report(self, user_input=None) -> ConfigFlowResult:
         notify = [f"notify.{svc}" for svc in self.hass.services.async_services_for_domain("notify")]
         notify.append("persistent_notification.create")
+        choices = [{"value": REPORT_ACTION_EMAIL, "label": "E-mail (built-in sender, e.g. Brevo)"}] + [
+            {"value": n, "label": n} for n in sorted(set(notify))
+        ]
         return await self._page(
             "report",
             {
                 vol.Required(CONF_REPORT_ACTION): SelectSelector(
-                    SelectSelectorConfig(options=sorted(set(notify)), custom_value=True)
+                    SelectSelectorConfig(options=choices, custom_value=True)
                 ),
                 vol.Required(CONF_REPORT_TITLE): TextSelector(),
                 vol.Required(CONF_REPORT_DAILY): _BOOL,
@@ -293,6 +307,26 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                 vol.Required(CONF_REPORT_MIN_GAP): _num(0, 168, 0.5, "h"),
                 vol.Required(CONF_REPORT_HTML): _BOOL,
                 vol.Required(CONF_REPORT_INCLUDE_UNAVAILABLE): _BOOL,
+            },
+            user_input,
+        )
+
+    async def async_step_email(self, user_input=None) -> ConfigFlowResult:
+        return await self._page(
+            "email",
+            {
+                vol.Required(CONF_SMTP_HOST): TextSelector(),
+                vol.Required(CONF_SMTP_PORT): _num(1, 65535),
+                vol.Required(CONF_SMTP_ENCRYPTION): SelectSelector(
+                    SelectSelectorConfig(options=list(SMTP_ENCRYPTIONS), translation_key="smtp_encryption")
+                ),
+                vol.Optional(CONF_SMTP_USERNAME): TextSelector(),
+                vol.Optional(CONF_SMTP_PASSWORD): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                vol.Optional(CONF_SMTP_SENDER): TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL)),
+                vol.Optional(CONF_SMTP_SENDER_NAME): TextSelector(),
+                vol.Optional(CONF_SMTP_RECIPIENTS): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.EMAIL, multiple=True)
+                ),
             },
             user_input,
         )

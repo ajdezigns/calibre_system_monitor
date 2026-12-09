@@ -12,6 +12,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.start import async_at_started
@@ -54,8 +55,9 @@ from .const import (
     DEFAULT_OPTIONS,
     DOMAIN,
     EVENT_NEW_ISSUE,
+    REPORT_ACTION_EMAIL,
 )
-from .report_mail import async_send
+from .report_mail import EmailNotConfigured, async_send, async_send_email, summary_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -381,11 +383,17 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         new = sorted(keys - (self._notified or set())) if self._notified is not None else []
         items = issue_items(data)
         labels = [issue_label(c, items[(c, i)]) for c, i in (k.split(":", 1) for k in new) if (c, i) in items]
-        await self._send(data, labels, mark=keys, as_needed=False, action=action)
+        await self._send(data, labels, mark=keys, as_needed=False, action=action, raise_errors=not scheduled)
         return True
 
     async def _send(
-        self, data: HealthData, new_labels: list[str], mark: set[str], as_needed: bool, action: str | None = None
+        self,
+        data: HealthData,
+        new_labels: list[str],
+        mark: set[str],
+        as_needed: bool,
+        action: str | None = None,
+        raise_errors: bool = False,
     ) -> None:
         o = self.options
         self._sending = True
@@ -394,17 +402,37 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             title = o[CONF_REPORT_TITLE]
             if as_needed:
                 title = f"{title}: {len(new_labels)} new issue(s)"
-            await async_send(
-                self.hass,
-                action or o[CONF_REPORT_ACTION],
-                title,
-                report,
-                full_text=report_text(report),
-                html=o[CONF_REPORT_HTML],
-                include_unavailable=o[CONF_REPORT_INCLUDE_UNAVAILABLE],
-                new_items=new_labels,
-            )
+            kwargs = {
+                "full_text": report_text(report),
+                "html": o[CONF_REPORT_HTML],
+                "include_unavailable": o[CONF_REPORT_INCLUDE_UNAVAILABLE],
+                "new_items": new_labels,
+            }
+            target = action or o[CONF_REPORT_ACTION]
+            if target == REPORT_ACTION_EMAIL:
+                try:
+                    await async_send_email(self.hass, o, title, report, **kwargs)
+                except EmailNotConfigured as err:
+                    # Not set up yet: put the report in HA's notifications instead.
+                    await self.hass.services.async_call(
+                        "persistent_notification", "create",
+                        {
+                            "title": title,
+                            "message": f"E-mail not sent: {err}. Configure → Report e-mail.\n\n"
+                            + summary_text(report, new_labels),
+                        },
+                        blocking=True,
+                    )
+            else:
+                await async_send(self.hass, target, title, report, **kwargs)
+        except HomeAssistantError as err:
+            if raise_errors:
+                raise
+            _LOGGER.error("Could not send the System Monitor report: %s", err)
+            return
         except Exception:  # noqa: BLE001
+            if raise_errors:
+                raise
             _LOGGER.exception("Could not send the System Monitor report")
             return
         finally:
