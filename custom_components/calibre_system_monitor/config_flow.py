@@ -102,9 +102,10 @@ from .const import (
 
 
 def _num(lo: float, hi: float, step: float = 1, unit: str | None = None) -> NumberSelector:
-    return NumberSelector(
-        NumberSelectorConfig(min=lo, max=hi, step=step, unit_of_measurement=unit, mode=NumberSelectorMode.BOX)
-    )
+    config = NumberSelectorConfig(min=lo, max=hi, step=step, mode=NumberSelectorMode.BOX)
+    if unit:
+        config["unit_of_measurement"] = unit
+    return NumberSelector(config)
 
 
 _ENTITIES = EntitySelector(EntitySelectorConfig(multiple=True))

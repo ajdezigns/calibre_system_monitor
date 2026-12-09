@@ -492,3 +492,16 @@ async def test_builtin_email(hass: HomeAssistant) -> None:
     assert options["smtp_recipients"] == ["me@example.com"]
     assert subject.startswith("Calibre Intelligent Living")
     assert "1 low batteries" in text and "<h2>Low batteries (1)</h2>" in html
+
+
+async def test_every_options_page_serializes(hass: HomeAssistant) -> None:
+    import voluptuous_serialize
+    from homeassistant.helpers import config_validation as cv
+
+    entry = await _setup(hass, scan_enabled=False)
+    for page in ["general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "email"]:
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": page})
+        assert result["type"] is FlowResultType.FORM, page
+        voluptuous_serialize.convert(result["data_schema"], custom_serializer=cv.custom_serializer)
+        hass.config_entries.options.async_abort(result["flow_id"])
