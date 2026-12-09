@@ -19,7 +19,12 @@ It brings together ideas from [Unavailable Entities Sensor](https://github.com/j
 
 **Manual:** copy `custom_components/calibre_system_monitor` into `/config/custom_components/`, then restart.
 
-Then go to **Settings → Devices & services → Add integration → Calibre Intelligent Living - System Monitor**. To adjust any check later, open the integration and choose **Configure**.
+Then go to **Settings → Devices & services → Add integration → Calibre Intelligent Living - System Monitor**. Setup asks two things:
+
+1. **Site name** (e.g. *Calibre Office*, defaults to the home name) and the low-battery threshold.
+2. **Report e-mail**: the Brevo SMTP login, SMTP key and the addresses to send to. The server defaults to Brevo and the sender to `no-reply@calibreliving.ca`. The login is tested before the integration is created. Leave the username empty to skip e-mail; reports then go to Home Assistant notifications until you add it under **Configure → E-mail server**.
+
+Everything lives in the integration's options, so a deploy is just *install, add integration, fill in the two screens*: no YAML. To adjust any check later, open the integration and choose **Configure**.
 
 ## Opt-in integrations (MQTT)
 
@@ -75,6 +80,8 @@ No e-mail integration is needed: pick **E-mail (built-in sender)** under *Send w
 | Send to | one or more addresses |
 
 Every report names the Home Assistant it came from (subject `[Name] …` and the report header, with a link to open it). The name is the home name from Settings → System → General unless you set **Name of this Home Assistant** under Report e-mail.
+
+The report e-mail uses the Calibre Intelligent Living look (navy header with the logo embedded in the message, Cinzel/Montserrat type, gold accents).
 
 Until the login and key are filled in, reports go to Home Assistant's notifications with a note saying why.
 

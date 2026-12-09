@@ -33,6 +33,7 @@ from homeassistant.helpers.selector import (
     TimeSelector,
 )
 
+from .report_mail import async_validate_email
 from .const import (
     CONF_BATTERY_ENABLED,
     CONF_BATTERY_EXCLUDE_DEVICES,
@@ -122,33 +123,86 @@ def _multi_select(options: list[str]) -> SelectSelector:
     )
 
 
+def _email_schema() -> dict:
+    return {
+        vol.Required(CONF_SMTP_HOST): TextSelector(),
+        vol.Required(CONF_SMTP_PORT): _num(1, 65535),
+        vol.Required(CONF_SMTP_ENCRYPTION): SelectSelector(
+            SelectSelectorConfig(options=list(SMTP_ENCRYPTIONS), translation_key="smtp_encryption")
+        ),
+        vol.Optional(CONF_SMTP_USERNAME): TextSelector(),
+        vol.Optional(CONF_SMTP_PASSWORD): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+        vol.Optional(CONF_SMTP_SENDER): TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL)),
+        vol.Optional(CONF_SMTP_SENDER_NAME): TextSelector(),
+        vol.Optional(CONF_SMTP_RECIPIENTS): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.EMAIL, multiple=True)
+        ),
+    }
+
+
+async def _email_errors(hass, values: dict[str, Any]) -> dict[str, str]:
+    """Test the login when one is given; returns form errors."""
+    if not values.get(CONF_SMTP_USERNAME):
+        return {}
+    if not values.get(CONF_SMTP_PASSWORD):
+        return {CONF_SMTP_PASSWORD: "password_required"}
+    if not values.get(CONF_SMTP_RECIPIENTS):
+        return {CONF_SMTP_RECIPIENTS: "recipients_required"}
+    if error := await async_validate_email(hass, values):
+        return {"base": error}
+    return {}
+
+
 class SystemMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
     """Single-instance setup; everything else is in the options."""
 
     VERSION = 1
 
+    def __init__(self) -> None:
+        self._options: dict[str, Any] = dict(DEFAULT_OPTIONS)
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Step 1: name this Home Assistant and set the battery threshold."""
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
         if user_input is not None:
-            return self.async_create_entry(
-                title=NAME,
-                data={},
-                options={
-                    **DEFAULT_OPTIONS,
-                    CONF_BATTERY_THRESHOLD: user_input[CONF_BATTERY_THRESHOLD],
-                },
-            )
+            self._options[CONF_INSTANCE_NAME] = str(user_input.get(CONF_INSTANCE_NAME) or "").strip()
+            self._options[CONF_BATTERY_THRESHOLD] = user_input[CONF_BATTERY_THRESHOLD]
+            return await self.async_step_email()
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_INSTANCE_NAME): TextSelector(),
+                vol.Required(CONF_BATTERY_THRESHOLD): _num(1, 100, unit="%"),
+            }
+        )
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
+            data_schema=self.add_suggested_values_to_schema(
+                schema,
                 {
-                    vol.Required(
-                        CONF_BATTERY_THRESHOLD,
-                        default=DEFAULT_OPTIONS[CONF_BATTERY_THRESHOLD],
-                    ): _num(1, 100, unit="%"),
-                }
+                    CONF_INSTANCE_NAME: self.hass.config.location_name,
+                    CONF_BATTERY_THRESHOLD: DEFAULT_OPTIONS[CONF_BATTERY_THRESHOLD],
+                },
             ),
+        )
+
+    async def async_step_email(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Step 2: where the report e-mail goes (optional)."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            values = {**self._options, **user_input}
+            errors = await _email_errors(self.hass, values)
+            if not errors:
+                values[CONF_REPORT_ACTION] = (
+                    REPORT_ACTION_EMAIL if values.get(CONF_SMTP_USERNAME) else DEFAULT_OPTIONS[CONF_REPORT_ACTION]
+                )
+                return self.async_create_entry(title=NAME, data={}, options=values)
+        return self.async_show_form(
+            step_id="email",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(_email_schema()), user_input or self._options
+            ),
+            errors=errors,
         )
 
     @staticmethod
@@ -315,21 +369,14 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
         )
 
     async def async_step_email(self, user_input=None) -> ConfigFlowResult:
-        return await self._page(
-            "email",
-            {
-                vol.Required(CONF_SMTP_HOST): TextSelector(),
-                vol.Required(CONF_SMTP_PORT): _num(1, 65535),
-                vol.Required(CONF_SMTP_ENCRYPTION): SelectSelector(
-                    SelectSelectorConfig(options=list(SMTP_ENCRYPTIONS), translation_key="smtp_encryption")
-                ),
-                vol.Optional(CONF_SMTP_USERNAME): TextSelector(),
-                vol.Optional(CONF_SMTP_PASSWORD): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
-                vol.Optional(CONF_SMTP_SENDER): TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL)),
-                vol.Optional(CONF_SMTP_SENDER_NAME): TextSelector(),
-                vol.Optional(CONF_SMTP_RECIPIENTS): TextSelector(
-                    TextSelectorConfig(type=TextSelectorType.EMAIL, multiple=True)
-                ),
-            },
-            user_input,
-        )
+        if user_input is not None:
+            errors = await _email_errors(self.hass, {**self.opts, **user_input})
+            if errors:
+                return self.async_show_form(
+                    step_id="email",
+                    data_schema=self.add_suggested_values_to_schema(
+                        vol.Schema(_email_schema()), {**self.opts, **user_input}
+                    ),
+                    errors=errors,
+                )
+        return await self._page("email", _email_schema(), user_input)

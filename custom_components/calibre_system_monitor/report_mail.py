@@ -9,6 +9,7 @@ from collections import defaultdict
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 from html import escape
+from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -20,19 +21,48 @@ _LOGGER = logging.getLogger(__name__)
 
 MAX_ROWS = 300  # per section, keeps the mail a sensible size
 
+# Calibre Intelligent Living brand (same palette and type as the branding integration).
+NAVY = "#0B1526"
+NAVY_RAISED = "#13213A"
+GOLD = "#C5A059"
+GOLD_DEEP = "#9A7B3C"
+CREAM = "#EAE4D9"
+PAPER = "#F6F3EE"
+LINE = "#DDD5C7"
+SLATE = "#5B6577"
+BRICK = "#B23A2E"
+LOGO_CID = "calibre-logo"
+LOGO_FILE = Path(__file__).parent / "brand" / "dark_logo@2x.png"  # gold + cream, for navy
+FONTS_URL = (
+    "https://fonts.googleapis.com/css2?family=Cinzel:wght@700"
+    "&family=Montserrat:wght@400;500;600&display=swap"
+)
+_SERIF = "Cinzel,'Trajan Pro',Georgia,'Times New Roman',serif"
+_SANS = "Montserrat,'Helvetica Neue',Helvetica,Arial,sans-serif"
+
 _CSS = (
-    "body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1d1d1f;"
-    "background:#f5f5f7;margin:0;padding:24px}"
-    ".card{background:#fff;border-radius:12px;padding:20px 24px;margin:0 auto 16px;max-width:860px}"
-    "h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:0 0 12px}"
-    ".muted{color:#6e6e73;font-size:13px}"
+    f"body{{font-family:{_SANS};color:{NAVY};background:{PAPER};margin:0;padding:24px 12px}}"
+    ".wrap{max-width:860px;margin:0 auto}"
+    f".brand{{background:{NAVY};border-radius:14px 14px 0 0;padding:22px 28px;border-bottom:3px solid {GOLD}}}"
+    f".brand .w1{{font-family:{_SERIF};font-weight:700;font-size:24px;letter-spacing:4px;color:{GOLD}}}"
+    f".brand .w2{{font-family:{_SANS};font-weight:500;font-size:11px;letter-spacing:2.5px;color:{CREAM}}}"
+    f".card{{background:#fff;border:1px solid {LINE};border-radius:12px;padding:20px 24px;margin:0 0 16px}}"
+    ".card.head{border-radius:0 0 14px 14px;border-top:0}"
+    f"h1{{font-family:{_SERIF};font-weight:700;font-size:20px;letter-spacing:1px;margin:0 0 6px;color:{NAVY}}}"
+    f"h2{{font-family:{_SERIF};font-weight:700;font-size:15px;letter-spacing:1px;margin:0 0 12px;color:{NAVY};"
+    f"border-left:3px solid {GOLD};padding-left:10px}}"
+    f".muted{{color:{SLATE};font-size:13px}}"
+    f".where{{font-size:14px;margin:0 0 4px;color:{NAVY}}}.where a{{color:{GOLD_DEEP};font-weight:600;text-decoration:none}}"
     "table{border-collapse:collapse;width:100%;font-size:13px}"
-    "th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e5e5ea;vertical-align:top}"
-    "th{color:#6e6e73;font-weight:600}"
-    ".tiles td{border:0;text-align:center;padding:8px}"
-    ".n{font-size:24px;font-weight:700}.bad{color:#d70015}.ok{color:#248a3d}"
-    "code{font-size:12px;color:#3a3a3c}"
-    ".where{font-size:14px;margin:2px 0 4px}.where a{color:#0066cc}"
+    f"th,td{{text-align:left;padding:7px 8px;border-bottom:1px solid {LINE};vertical-align:top}}"
+    f"th{{color:{SLATE};font-weight:600;font-size:11px;letter-spacing:1px;text-transform:uppercase}}"
+    ".tiles td{border:0;text-align:center;padding:10px 4px}"
+    f".n{{font-family:{_SERIF};font-size:28px;font-weight:700}}.bad{{color:{BRICK}}}.ok{{color:{GOLD}}}"
+    f".tiles .muted{{font-size:11px;letter-spacing:1px;text-transform:uppercase}}"
+    f"code{{font-size:12px;color:{NAVY_RAISED}}}"
+    f"ul{{margin:0;padding-left:20px}}li{{margin:3px 0}}"
+    f".foot{{text-align:center;color:{SLATE};font-size:11px;letter-spacing:2px;padding:8px 0 4px}}"
+    f".foot b{{font-family:{_SERIF};color:{GOLD_DEEP};letter-spacing:3px}}"
 )
 
 
@@ -61,7 +91,7 @@ def _section(title: str, count: int, inner: str) -> str:
 
 
 def render_html(report: dict[str, Any], title: str, new_items: list[str] | None = None,
-                include_unavailable: bool = True) -> str:
+                include_unavailable: bool = True, logo_cid: bool = False) -> str:
     """HTML body of the report e-mail."""
     e = escape
     counts = report["counts"]
@@ -82,8 +112,16 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
         if report.get("url"):
             where += f' · <a href="{e(report["url"])}">Open</a>'
         where += "</div>"
+    if logo_cid:
+        brand = (
+            f'<img src="cid:{LOGO_CID}" width="220" height="64" alt="Calibre Intelligent Living" '
+            'style="display:block;border:0;height:auto;max-width:220px">'
+        )
+    else:
+        brand = '<div class="w1">CALIBRE</div><div class="w2">INTELLIGENT LIVING</div>'
     parts = [
-        f'<div class="card"><h1>{e(title)}</h1>{where}'
+        f'<div class="brand">{brand}</div>'
+        f'<div class="card head"><h1>{e(title)}</h1>{where}'
         f'<div class="muted">{report["total_issues"]} issue(s) · {e(_local(report.get("updated")))}</div>'
         f'<table class="tiles"><tr>{tile_html}</tr></table></div>'
     ]
@@ -162,8 +200,18 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
             _table(["Integration", "Count", "Entities"], rows, len(rows)),
         ))
 
+    parts.append(
+        '<div class="foot"><b>CALIBRE</b> &nbsp;INTELLIGENT LIVING · SYSTEM MONITOR'
+        + (f"<br>{e(report['instance'])}" if report.get("instance") else "")
+        + "</div>"
+    )
     body = "".join(p for p in parts if p)
-    return f"<html><head><meta charset=\"utf-8\"><style>{_CSS}</style></head><body>{body}</body></html>"
+    return (
+        '<html><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<meta name="color-scheme" content="light"><link rel="stylesheet" href="{FONTS_URL}">'
+        f'<style>{_CSS}</style></head><body><div class="wrap">{body}</div></body></html>'
+    )
 
 
 def summary_text(report: dict[str, Any], new_items: list[str] | None = None) -> str:
@@ -200,6 +248,12 @@ def _smtp_send(o: dict[str, Any], subject: str, text: str, html: str | None) -> 
     msg.set_content(text)
     if html:
         msg.add_alternative(html, subtype="html")
+        if f"cid:{LOGO_CID}" in html and LOGO_FILE.exists():
+            html_part = msg.get_payload()[-1]
+            html_part.add_related(
+                LOGO_FILE.read_bytes(), "image", "png", cid=f"<{LOGO_CID}>",
+                filename="calibre-logo.png", disposition="inline",
+            )
     host, port, enc = o["smtp_host"], int(o["smtp_port"]), o["smtp_encryption"]
     context = ssl.create_default_context()
     if enc == "tls":
@@ -226,7 +280,7 @@ def _smtp_send(o: dict[str, Any], subject: str, text: str, html: str | None) -> 
         if not accepted:
             server.rset()
             raise smtplib.SMTPRecipientsRefused(refused)
-        code, resp = server.data(msg.as_bytes())
+        code, resp = server.data(msg.as_bytes(policy=msg.policy.clone(linesep="\r\n")))
         if code != 250:
             server.rset()
             raise smtplib.SMTPDataError(code, resp)
@@ -243,6 +297,37 @@ def _smtp_send(o: dict[str, Any], subject: str, text: str, html: str | None) -> 
             server.quit()
         except smtplib.SMTPException:
             pass
+
+
+def _check_login(o: dict[str, Any]) -> None:
+    """Blocking: connect and log in, without sending anything."""
+    host, port, enc = o["smtp_host"], int(o["smtp_port"]), o["smtp_encryption"]
+    context = ssl.create_default_context()
+    if enc == "tls":
+        server: smtplib.SMTP = smtplib.SMTP_SSL(host, port, timeout=20, context=context)
+    else:
+        server = smtplib.SMTP(host, port, timeout=20)
+    try:
+        if enc == "starttls":
+            server.starttls(context=context)
+        if o.get("smtp_username"):
+            server.login(o["smtp_username"], o.get("smtp_password") or "")
+    finally:
+        try:
+            server.quit()
+        except smtplib.SMTPException:
+            pass
+
+
+async def async_validate_email(hass: HomeAssistant, options: dict[str, Any]) -> str | None:
+    """Check the e-mail server settings. Returns an error key, or None when they work."""
+    try:
+        await hass.async_add_executor_job(_check_login, options)
+    except smtplib.SMTPAuthenticationError:
+        return "invalid_auth"
+    except (smtplib.SMTPException, OSError, ValueError):
+        return "cannot_connect"
+    return None
 
 
 async def async_send_email(
@@ -262,7 +347,7 @@ async def async_send_email(
     if not (options.get("smtp_username") and options.get("smtp_password")):
         raise EmailNotConfigured("E-mail has no SMTP login or key yet")
     text = summary_text(report, new_items) + "\n\n" + full_text
-    body = render_html(report, title, new_items, include_unavailable) if html else None
+    body = render_html(report, title, new_items, include_unavailable, logo_cid=True) if html else None
     try:
         result = await hass.async_add_executor_job(_smtp_send, options, title, text, body)
     except smtplib.SMTPAuthenticationError as err:

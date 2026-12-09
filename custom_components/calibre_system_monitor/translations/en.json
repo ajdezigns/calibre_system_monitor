@@ -3,18 +3,46 @@
     "step": {
       "user": {
         "title": "Calibre Intelligent Living - System Monitor",
-        "description": "Watches for unavailable entities, devices that stopped reporting, low batteries, and entities or actions in your configuration that no longer exist. You can fine-tune every check later under Configure.",
+        "description": "Watches for unavailable entities, devices that stopped reporting, low batteries, and entities or actions in your configuration that no longer exist. Every check can be fine-tuned later under Configure.",
         "data": {
+          "instance_name": "Site name",
           "battery_threshold": "Low battery threshold"
         },
         "data_description": {
+          "instance_name": "Shown in every report and e-mail subject so you know which Home Assistant it came from, e.g. Calibre Office.",
           "battery_threshold": "A battery below this level is reported."
+        }
+      },
+      "email": {
+        "title": "Report e-mail",
+        "description": "Where the daily and as-needed reports are sent. For Brevo: in Brevo go to SMTP & API → SMTP. Use the SMTP login shown there as Username and generate an SMTP key as Password. The sender must be an address you verified in Brevo (Senders, domains & dedicated IPs). Leave Username empty to skip e-mail for now; reports then appear as notifications in Home Assistant and you can add e-mail later under Configure.",
+        "data": {
+          "smtp_host": "Server",
+          "smtp_port": "Port",
+          "smtp_encryption": "Encryption",
+          "smtp_username": "Username (SMTP login)",
+          "smtp_password": "Password (SMTP key)",
+          "smtp_sender": "From address",
+          "smtp_sender_name": "From name",
+          "smtp_recipients": "Send to"
+        },
+        "data_description": {
+          "smtp_host": "Brevo: smtp-relay.brevo.com",
+          "smtp_port": "Brevo: 587 with STARTTLS (or 465 with TLS).",
+          "smtp_sender": "Must be verified in Brevo. Leave empty to use the username.",
+          "smtp_recipients": "One or more addresses."
         }
       }
     },
     "abort": {
       "already_configured": "System Monitor is already set up.",
       "single_instance_allowed": "System Monitor is already set up."
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the e-mail server. Check the server, port and encryption.",
+      "invalid_auth": "The e-mail server rejected the username or password (SMTP key).",
+      "password_required": "Enter the password (SMTP key) for this username.",
+      "recipients_required": "Enter at least one address to send the report to."
     }
   },
   "options": {
@@ -188,6 +216,12 @@
           "smtp_recipients": "One or more addresses."
         }
       }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the e-mail server. Check the server, port and encryption.",
+      "invalid_auth": "The e-mail server rejected the username or password (SMTP key).",
+      "password_required": "Enter the password (SMTP key) for this username.",
+      "recipients_required": "Enter at least one address to send the report to."
     }
   },
   "entity": {

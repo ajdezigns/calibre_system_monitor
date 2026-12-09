@@ -29,9 +29,18 @@ async def _setup(hass: HomeAssistant, **opts) -> MockConfigEntry:
 async def test_config_flow(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     assert result["type"] is FlowResultType.FORM
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"battery_threshold": 15})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"instance_name": " Lake House ", "battery_threshold": 15}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "email"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"smtp_host": "smtp-relay.brevo.com", "smtp_port": 587, "smtp_encryption": "starttls"}
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["options"]["battery_threshold"] == 15
+    assert result["options"]["instance_name"] == "Lake House"
+    assert result["options"]["report_notify_action"] == "notify.persistent_notification"
 
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -510,3 +519,51 @@ async def test_every_options_page_serializes(hass: HomeAssistant) -> None:
         assert result["type"] is FlowResultType.FORM, page
         voluptuous_serialize.convert(result["data_schema"], custom_serializer=cv.custom_serializer)
         hass.config_entries.options.async_abort(result["flow_id"])
+
+
+async def test_setup_with_email(hass: HomeAssistant) -> None:
+    from unittest.mock import patch
+
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"instance_name": "Cottage", "battery_threshold": 20}
+    )
+    email = {
+        "smtp_host": "smtp-relay.brevo.com",
+        "smtp_port": 587,
+        "smtp_encryption": "starttls",
+        "smtp_username": "login@smtp-brevo.com",
+        "smtp_password": "key",
+        "smtp_sender": "no-reply@calibreliving.ca",
+        "smtp_recipients": ["owner@example.com"],
+    }
+    target = "custom_components.calibre_system_monitor.report_mail._check_login"
+    with patch(target, side_effect=__import__("smtplib").SMTPAuthenticationError(535, b"bad")):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], email)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_auth"}
+    with patch(target, side_effect=OSError("no route")):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], email)
+    assert result["errors"] == {"base": "cannot_connect"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**email, "smtp_password": ""})
+    assert result["errors"] == {"smtp_password": "password_required"}
+    with patch(target, return_value=None):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], email)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    o = result["options"]
+    assert o["report_notify_action"] == "email"
+    assert o["instance_name"] == "Cottage"
+    assert o["smtp_recipients"] == ["owner@example.com"]
+
+
+def test_branded_html_has_logo() -> None:
+    from custom_components.calibre_system_monitor.report_mail import LOGO_FILE, render_html
+
+    assert LOGO_FILE.is_file()
+    report = {
+        "instance": "Cottage", "url": None, "counts": {}, "total_issues": 0, "low_batteries": [],
+        "missing_actions": [], "missing_entities": [], "offline_devices": [], "stale_devices": [], "unavailable": [],
+    }
+    html = render_html(report, "[Cottage] report", logo_cid=True)
+    assert "cid:calibre-logo" in html and "Cottage" in html
+    assert "cid:" not in render_html(report, "x")

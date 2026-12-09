@@ -198,7 +198,7 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_SMTP_ENCRYPTION: "starttls",
     CONF_SMTP_USERNAME: "",
     CONF_SMTP_PASSWORD: "",
-    CONF_SMTP_SENDER: "",
+    CONF_SMTP_SENDER: "no-reply@calibreliving.ca",
     CONF_SMTP_SENDER_NAME: "Calibre System Monitor",
     CONF_SMTP_RECIPIENTS: [],
 }
