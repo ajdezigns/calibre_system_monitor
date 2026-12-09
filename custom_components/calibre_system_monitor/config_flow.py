@@ -60,6 +60,8 @@ from .const import (
     CONF_REPORT_DAILY,
     CONF_REPORT_HTML,
     CONF_REPORT_INCLUDE_UNAVAILABLE,
+    CONF_REPORT_SYSTEM_INFO,
+    CONF_REPORT_WAN_IP,
     CONF_REPORT_MIN_GAP,
     CONF_REPORT_NEW_CATEGORIES,
     CONF_REPORT_ON_NEW,
@@ -391,6 +393,8 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                 vol.Required(CONF_REPORT_MIN_GAP): _num(0, 168, 0.5, "h"),
                 vol.Required(CONF_REPORT_HTML): _BOOL,
                 vol.Required(CONF_REPORT_INCLUDE_UNAVAILABLE): _BOOL,
+                vol.Required(CONF_REPORT_SYSTEM_INFO): _BOOL,
+                vol.Required(CONF_REPORT_WAN_IP): _BOOL,
             },
             user_input,
         )

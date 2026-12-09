@@ -57,6 +57,7 @@ _CSS = (
     "table{border-collapse:collapse;width:100%;font-size:13px}"
     f"th,td{{text-align:left;padding:7px 8px;border-bottom:1px solid {LINE};vertical-align:top;"
     "overflow-wrap:break-word}"
+    ".sys th{width:38%;font-size:10px;padding-right:10px;white-space:normal}.sys td{font-size:13px}"
     "th,.tiles td{overflow-wrap:normal}.path{word-break:break-all}"
     f"th{{color:{SLATE};font-weight:600;font-size:11px;letter-spacing:1px;text-transform:uppercase}}"
     ".tiles{table-layout:fixed;margin-top:6px}"
@@ -209,6 +210,11 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
             "Unavailable / unknown entities", len(unavailable),
             _table(["Integration", "Count", "Entities"], rows, len(rows)),
         ))
+
+    system = report.get("system") or []
+    if system:
+        rows_html = "".join(f"<tr><th>{e(k)}</th><td>{e(v)}</td></tr>" for k, v in system)
+        parts.append(f'<div class="card sys"><h2>System</h2><table>{rows_html}</table></div>')
 
     parts.append(
         '<div class="foot"><b>CALIBRE</b> &nbsp;INTELLIGENT LIVING · SYSTEM MONITOR'

@@ -654,3 +654,39 @@ async def test_options_back_and_discard(hass: HomeAssistant) -> None:
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "discard"})
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "discarded"
     assert dict(entry.options) == before
+
+
+async def test_report_system_section(hass: HomeAssistant) -> None:
+    from unittest.mock import AsyncMock, patch
+
+    calls = _capture_notify(hass)
+    hass.states.async_set("update.core", "on", {"friendly_name": "Core update"})
+    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me", report_on_new=False)
+    with (
+        patch("custom_components.calibre_system_monitor.sysinfo._wan_ip", AsyncMock(return_value="203.0.113.7")),
+        patch("custom_components.calibre_system_monitor.sysinfo._local_ip", AsyncMock(return_value="192.168.0.10")),
+    ):
+        await hass.services.async_call(DOMAIN, "send_report", blocking=True)
+        await hass.async_block_till_done()
+    html = calls[0]["data"]["html"]
+    assert "<h2>System</h2>" in html
+    for text in ("WAN IP", "203.0.113.7", "192.168.0.10", "RAM", "Disk", "Core update", "Home Assistant uptime"):
+        assert text in html, text
+    assert "== System ==" in calls[0]["message"]
+
+    # Both switches off: no lookup and no section.
+    calls.clear()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "report_wan_ip": False})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    with patch("custom_components.calibre_system_monitor.sysinfo._wan_ip") as wan:
+        await hass.services.async_call(DOMAIN, "send_report", blocking=True)
+        await hass.async_block_till_done()
+    wan.assert_not_called()
+    assert "WAN IP" not in calls[0]["data"]["html"]
+    calls.clear()
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "report_system_info": False})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.services.async_call(DOMAIN, "send_report", blocking=True)
+    await hass.async_block_till_done()
+    assert "<h2>System</h2>" not in calls[0]["data"]["html"]

@@ -42,6 +42,8 @@ from .const import (
     CONF_REPORT_DAILY,
     CONF_REPORT_HTML,
     CONF_REPORT_INCLUDE_UNAVAILABLE,
+    CONF_REPORT_SYSTEM_INFO,
+    CONF_REPORT_WAN_IP,
     CONF_REPORT_MIN_GAP,
     CONF_REPORT_NEW_CATEGORIES,
     CONF_REPORT_ON_NEW,
@@ -64,6 +66,8 @@ from .const import (
     REPORT_ACTION_EMAIL,
 )
 from .report_mail import EmailNotConfigured, async_send, async_send_email, summary_text
+
+from .sysinfo import async_collect as async_collect_system
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -482,6 +486,10 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             report["instance"] = self.instance_name
             report["url"] = self._instance_url()
             report["startup_note"] = self.startup_note()
+            if o[CONF_REPORT_SYSTEM_INFO]:
+                report["system"] = await async_collect_system(
+                    self.hass, self._ha_started, lookup_wan=o[CONF_REPORT_WAN_IP]
+                )
             title = f"[{report['instance']}] {o[CONF_REPORT_TITLE]}"
             if as_needed:
                 title = f"{title}: {len(new_labels)} new issue(s)"
@@ -612,6 +620,7 @@ def report_text(report: dict[str, Any]) -> str:
     lines: list[str] = [f"Calibre Intelligent Living - System Monitor report — {report['total_issues']} issue(s)", ""]
     if report.get("startup_note"):
         lines += [f"NOTE: {report['startup_note']}", ""]
+    system = report.get("system") or []
 
     def section(title: str, rows: list[str]) -> None:
         lines.append(f"== {title} ({len(rows)}) ==")
@@ -653,4 +662,7 @@ def report_text(report: dict[str, Any]) -> str:
         "Missing actions in config",
         [f"{m['action']}  {', '.join(m['used_in'][:5])}" for m in report["missing_actions"]],
     )
+    if system:
+        lines.append("== System ==")
+        lines.extend(f"{k}: {v}" for k, v in system)
     return "\n".join(lines).rstrip() + "\n"

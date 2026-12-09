@@ -101,6 +101,8 @@ CONF_REPORT_NEW_CATEGORIES: Final = "report_new_categories"
 CONF_REPORT_MIN_GAP: Final = "report_min_gap_hours"
 CONF_REPORT_HTML: Final = "report_html"
 CONF_REPORT_INCLUDE_UNAVAILABLE: Final = "report_include_unavailable"
+CONF_REPORT_SYSTEM_INFO: Final = "report_system_info"
+CONF_REPORT_WAN_IP: Final = "report_wan_ip"
 # Built-in e-mail (SMTP), e.g. Brevo: smtp-relay.brevo.com:587 with STARTTLS.
 REPORT_ACTION_EMAIL: Final = "email"
 CONF_SMTP_HOST: Final = "smtp_host"
@@ -193,6 +195,8 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_REPORT_MIN_GAP: 6,
     CONF_REPORT_HTML: True,
     CONF_REPORT_INCLUDE_UNAVAILABLE: True,
+    CONF_REPORT_SYSTEM_INFO: True,
+    CONF_REPORT_WAN_IP: True,
     CONF_SMTP_HOST: "smtp-relay.brevo.com",
     CONF_SMTP_PORT: 587,
     CONF_SMTP_ENCRYPTION: "starttls",
