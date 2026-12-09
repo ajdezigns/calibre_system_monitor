@@ -567,3 +567,22 @@ def test_branded_html_has_logo() -> None:
     html = render_html(report, "[Cottage] report", logo_cid=True)
     assert "cid:calibre-logo" in html and "Cottage" in html
     assert "cid:" not in render_html(report, "x")
+
+
+async def test_battery_threshold_number(hass: HomeAssistant) -> None:
+    hass.states.async_set("sensor.lock_battery", "5", {"device_class": "battery", "unit_of_measurement": "%"})
+    hass.states.async_set("sensor.remote_battery", "15", {"device_class": "battery", "unit_of_measurement": "%"})
+    await _setup(hass, scan_enabled=False)
+
+    number = hass.states.get("number.calibre_monitor_battery_threshold")
+    assert float(number.state) == 10
+    assert hass.states.get("sensor.calibre_monitor_low_batteries").state == "1"
+
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": "number.calibre_monitor_battery_threshold", "value": 20}, blocking=True
+    )
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert entry.options["battery_threshold"] == 20
+    assert float(hass.states.get("number.calibre_monitor_battery_threshold").state) == 20
+    assert hass.states.get("sensor.calibre_monitor_low_batteries").state == "2"

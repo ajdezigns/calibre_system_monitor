@@ -1,23 +1,50 @@
 {
   "entity": {
     "sensor": {
-      "unavailable_entities": { "default": "mdi:lan-disconnect" },
-      "offline_devices": { "default": "mdi:power-plug-off-outline" },
-      "stale_devices": { "default": "mdi:timer-sand-paused" },
-      "low_batteries": { "default": "mdi:battery-alert-variant-outline" },
-      "missing_references": { "default": "mdi:file-question-outline" },
-      "total_issues": { "default": "mdi:stethoscope" }
+      "unavailable_entities": {
+        "default": "mdi:lan-disconnect"
+      },
+      "offline_devices": {
+        "default": "mdi:power-plug-off-outline"
+      },
+      "stale_devices": {
+        "default": "mdi:timer-sand-paused"
+      },
+      "low_batteries": {
+        "default": "mdi:battery-alert-variant-outline"
+      },
+      "missing_references": {
+        "default": "mdi:file-question-outline"
+      },
+      "total_issues": {
+        "default": "mdi:stethoscope"
+      }
     },
     "binary_sensor": {
-      "problem": { "default": "mdi:heart-pulse" }
+      "problem": {
+        "default": "mdi:heart-pulse"
+      }
     },
     "button": {
-      "scan_now": { "default": "mdi:magnify-scan" }
+      "scan_now": {
+        "default": "mdi:magnify-scan"
+      }
+    },
+    "number": {
+      "battery_threshold": {
+        "default": "mdi:battery-alert-variant-outline"
+      }
     }
   },
   "services": {
-    "scan": { "service": "mdi:magnify-scan" },
-    "report": { "service": "mdi:clipboard-text-search-outline" },
-    "send_report": { "service": "mdi:email-fast-outline" }
+    "scan": {
+      "service": "mdi:magnify-scan"
+    },
+    "report": {
+      "service": "mdi:clipboard-text-search-outline"
+    },
+    "send_report": {
+      "service": "mdi:email-fast-outline"
+    }
   }
 }

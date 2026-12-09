@@ -21,7 +21,7 @@ It brings together ideas from [Unavailable Entities Sensor](https://github.com/j
 
 Then go to **Settings → Devices & services → Add integration → Calibre Intelligent Living - System Monitor**. Setup asks two things:
 
-1. **Site name** (e.g. *Calibre Office*, defaults to the home name) and the low-battery threshold.
+1. **Site name** (e.g. *Calibre Office*, defaults to the home name) and the low-battery threshold (default 10 %; change it any time later with the *Low battery threshold* control on the System Monitor device).
 2. **Report e-mail**: the Brevo SMTP login, SMTP key and the addresses to send to. The server defaults to Brevo and the sender to `no-reply@calibreliving.ca`. The login is tested before the integration is created. Leave the username empty to skip e-mail; reports then go to Home Assistant notifications until you add it under **Configure → E-mail server**.
 
 Everything lives in the integration's options, so a deploy is just *install, add integration, fill in the two screens*: no YAML. To adjust any check later, open the integration and choose **Configure**.
@@ -47,6 +47,7 @@ Dashboards are re-read with the configuration scan (default every 6 h) and whene
 | `sensor.calibre_monitor_total_issues` | count | count per category |
 | `binary_sensor.calibre_monitor_problem` | on if anything is wrong | |
 | `button.calibre_monitor_scan_now` | runs every check, including the config scan | |
+| `number.calibre_monitor_battery_threshold` | low-battery threshold in % (default 10) | change it any time; batteries are re-checked right away |
 
 Attribute lists hold at most 100 items and are not stored in the recorder database. For the full list, use the `calibre_system_monitor.report` action.
 

@@ -10,7 +10,7 @@
         },
         "data_description": {
           "instance_name": "Shown in every report and e-mail subject so you know which Home Assistant it came from, e.g. Calibre Office.",
-          "battery_threshold": "A battery below this level is reported."
+          "battery_threshold": "Default 10 %. A battery below this level is reported. Change it any time with the Low battery threshold control on the System Monitor device, or under Configure."
         }
       },
       "email": {
@@ -253,6 +253,11 @@
     "button": {
       "scan_now": {
         "name": "Scan now"
+      }
+    },
+    "number": {
+      "battery_threshold": {
+        "name": "Low battery threshold"
       }
     }
   },

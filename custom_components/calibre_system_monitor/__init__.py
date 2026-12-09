@@ -24,7 +24,7 @@ from .coordinator import SystemMonitorCoordinator, build_report, report_text
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.NUMBER, Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type SystemMonitorConfigEntry = ConfigEntry[SystemMonitorCoordinator]
