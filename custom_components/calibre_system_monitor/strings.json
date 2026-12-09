@@ -59,11 +59,13 @@
           "include_diagnostic": "Include diagnostic entities",
           "unavailable_debounce": "Report after",
           "ignore_domains": "Ignore domains",
-          "unavailable_exclude_entities": "Exclude entities (this check only)"
+          "unavailable_exclude_entities": "Exclude entities (this check only)",
+          "unavailable_startup_grace": "Grace period after a restart"
         },
         "data_description": {
           "include_unknown": "Buttons, scenes, events and similar stateless entities are never reported as unknown.",
-          "unavailable_debounce": "Only report entities that stayed unavailable this long, to ignore short blips."
+          "unavailable_debounce": "Only report entities that stayed unavailable this long, to ignore short blips.",
+          "unavailable_startup_grace": "For this long after Home Assistant starts, entities that went down during startup are not reported, while integrations finish connecting."
         }
       },
       "stale": {
@@ -118,17 +120,31 @@
   },
   "entity": {
     "sensor": {
-      "unavailable_entities": { "name": "Unavailable entities" },
-      "stale_devices": { "name": "Stale devices" },
-      "low_batteries": { "name": "Low batteries" },
-      "missing_references": { "name": "Missing references" },
-      "total_issues": { "name": "Total issues" }
+      "unavailable_entities": {
+        "name": "Unavailable entities"
+      },
+      "stale_devices": {
+        "name": "Stale devices"
+      },
+      "low_batteries": {
+        "name": "Low batteries"
+      },
+      "missing_references": {
+        "name": "Missing references"
+      },
+      "total_issues": {
+        "name": "Total issues"
+      }
     },
     "binary_sensor": {
-      "problem": { "name": "Problem" }
+      "problem": {
+        "name": "Problem"
+      }
     },
     "button": {
-      "scan_now": { "name": "Scan now" }
+      "scan_now": {
+        "name": "Scan now"
+      }
     }
   },
   "services": {
@@ -140,11 +156,26 @@
       "name": "Report",
       "description": "Runs every check and returns the full report. Can also write it to a file or send it as a notification.",
       "fields": {
-        "create_file": { "name": "Create file", "description": "Write the report as text to the config folder." },
-        "file_name": { "name": "File name", "description": "Name of the report file in the config folder." },
-        "notify_action": { "name": "Notify action", "description": "Notification action to send the report with, for example notify.mobile_app_my_phone." },
-        "title": { "name": "Title", "description": "Notification title." },
-        "chunk_size": { "name": "Chunk size", "description": "Long reports are split into messages of at most this many characters." }
+        "create_file": {
+          "name": "Create file",
+          "description": "Write the report as text to the config folder."
+        },
+        "file_name": {
+          "name": "File name",
+          "description": "Name of the report file in the config folder."
+        },
+        "notify_action": {
+          "name": "Notify action",
+          "description": "Notification action to send the report with, for example notify.mobile_app_my_phone."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Notification title."
+        },
+        "chunk_size": {
+          "name": "Chunk size",
+          "description": "Long reports are split into messages of at most this many characters."
+        }
       }
     }
   }

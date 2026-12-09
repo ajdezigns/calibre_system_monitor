@@ -101,6 +101,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             update_interval=timedelta(seconds=self.options[CONF_UPDATE_INTERVAL]),
         )
         self._ready = False
+        self._ha_started: datetime | None = None
         self._scan: ScanResult | None = None
         self._last_scan: datetime | None = None
         self._force_scan = False
@@ -119,6 +120,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
 
         @callback
         def _started(_hass: HomeAssistant) -> None:
+            self._ha_started = dt_util.utcnow()
             delay = self.options[CONF_STARTUP_DELAY]
             if delay:
                 self.config_entry.async_on_unload(async_call_later(self.hass, delay, _go))
@@ -151,7 +153,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             self._force_scan = False
 
         started = time.monotonic()
-        ctx = Context(self.hass, o, now)
+        ctx = Context(self.hass, o, now, self._ha_started)
         if o[CONF_UNAVAILABLE_ENABLED]:
             data.unavailable, data.offline_devices = check_unavailable(ctx)
         if o[CONF_STALE_ENABLED]:

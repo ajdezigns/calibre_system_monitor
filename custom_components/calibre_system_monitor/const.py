@@ -36,6 +36,7 @@ CONF_UNAVAILABLE_DEBOUNCE: Final = "unavailable_debounce"
 CONF_IGNORE_DOMAINS: Final = "ignore_domains"
 CONF_UNAVAILABLE_EXCLUDE_ENTITIES: Final = "unavailable_exclude_entities"
 CONF_INCLUDE_DIAGNOSTIC: Final = "include_diagnostic"
+CONF_STARTUP_GRACE: Final = "unavailable_startup_grace"
 
 # ---- Stale (frozen) device check ----
 CONF_STALE_ENABLED: Final = "stale_enabled"
@@ -104,6 +105,7 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_IGNORE_DOMAINS: [],
     CONF_UNAVAILABLE_EXCLUDE_ENTITIES: [],
     CONF_INCLUDE_DIAGNOSTIC: True,
+    CONF_STARTUP_GRACE: 15,
     # stale
     CONF_STALE_ENABLED: True,
     CONF_STALE_BATTERY_HOURS: 48,

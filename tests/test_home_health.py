@@ -17,7 +17,8 @@ from custom_components.calibre_system_monitor.const import DEFAULT_OPTIONS, DOMA
 async def _setup(hass: HomeAssistant, **opts) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
-        options={**DEFAULT_OPTIONS, "startup_delay": 0, "unavailable_debounce": 0, **opts},
+        options={**DEFAULT_OPTIONS, "startup_delay": 0, "unavailable_debounce": 0,
+                 "unavailable_startup_grace": 0, **opts},
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -133,6 +134,10 @@ async def test_config_scan_and_report(hass: HomeAssistant, tmp_path: Path) -> No
         "      target:\n"
         "        entity_id: light.kitchen\n"
         "    - action: script.does_not_exist\n"
+        "    - trigger: door.opened\n"
+        "      target:\n"
+        "        area_id: hall\n"
+        "    - condition: light.is_off\n"
         "- id: '2'\n"
         "  alias: Off one\n"
         "  actions:\n"
@@ -206,3 +211,10 @@ async def test_large_install_is_fast(hass: HomeAssistant) -> None:
     elapsed = time.monotonic() - started
     print(f"checks took {elapsed:.3f}s")
     assert elapsed < 1.5
+
+
+async def test_startup_grace(hass: HomeAssistant) -> None:
+    """Entities that go down right after startup are not reported during the grace period."""
+    hass.states.async_set("sensor.slow_starter", "unavailable")
+    await _setup(hass, unavailable_startup_grace=15, scan_enabled=False)
+    assert hass.states.get("sensor.calibre_monitor_unavailable_entities").state == "0"

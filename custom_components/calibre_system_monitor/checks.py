@@ -43,6 +43,7 @@ from .const import (
     CONF_INCLUDE_DIAGNOSTIC,
     CONF_INCLUDE_UNKNOWN,
     CONF_STALE_BATTERY_HOURS,
+    CONF_STARTUP_GRACE,
     CONF_STALE_EXCLUDE_DEVICES,
     CONF_TIER_HOURS,
     CONF_TIER_LABELS,
@@ -88,6 +89,7 @@ class Context:
     hass: HomeAssistant
     options: dict[str, Any]
     now: datetime
+    started: datetime | None = None  # when Home Assistant finished starting
 
     def __post_init__(self) -> None:
         self.ent_reg = er.async_get(self.hass)
@@ -183,6 +185,13 @@ def check_unavailable(ctx: Context) -> tuple[list[dict], list[dict]]:
     debounce = timedelta(minutes=o.get(CONF_UNAVAILABLE_DEBOUNCE, 0))
     ignore_domains = set(o.get(CONF_IGNORE_DOMAINS, []))
     extra_excl = set(o.get(CONF_UNAVAILABLE_EXCLUDE_ENTITIES, []))
+    # Right after a restart many integrations are still connecting: until the
+    # grace period ends, ignore entities that went down after startup began.
+    grace_from: datetime | None = None
+    if ctx.started is not None:
+        grace = timedelta(minutes=o.get(CONF_STARTUP_GRACE, 0))
+        if ctx.now < ctx.started + grace:
+            grace_from = ctx.started - timedelta(minutes=5)
 
     results: list[dict] = []
     for state in ctx.hass.states.async_all():
@@ -195,6 +204,8 @@ def check_unavailable(ctx: Context) -> tuple[list[dict], list[dict]]:
         else:
             continue
         if ctx.now - state.last_changed < debounce:
+            continue
+        if grace_from is not None and state.last_changed >= grace_from:
             continue
         entry = ctx.entry(state.entity_id)
         if entry and not include_diag and entry.entity_category == EntityCategory.DIAGNOSTIC:

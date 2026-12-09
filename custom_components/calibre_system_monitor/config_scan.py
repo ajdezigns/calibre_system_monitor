@@ -41,6 +41,11 @@ _FILE_EXTENSIONS = {
 _ACTION_KEY_RE = re.compile(
     r"""^\s*-?\s*["']?(service|action|perform_action)["']?\s*:"""
 )
+# Lines whose value is a trigger/condition type or a storage key, not an entity:
+#   - trigger: door.opened      condition: light.is_off      "key": "lovelace.x"
+_NOT_ENTITY_LINE_RE = re.compile(
+    r"""^\s*-?\s*["']?(trigger|condition|platform|key)["']?\s*:\s*["']?[a-z_]+\.[a-z0-9_]+["']?\s*,?\s*$"""
+)
 _AUTOMATION_ID_RE = re.compile(r"""^-\s+id:\s*["']?([^"'\s#]+)""")
 
 
@@ -162,7 +167,7 @@ def scan_config(
             if is_automations and (m := _AUTOMATION_ID_RE.match(raw)):
                 current_automation = m.group(1)
             line = _strip_comment(raw)
-            if not line.strip() or "!secret" in line:
+            if not line.strip() or "!secret" in line or _NOT_ENTITY_LINE_RE.match(line):
                 continue
             kind = "action" if _ACTION_KEY_RE.match(line) else "entity"
             for ref in _iter_refs(line, domains):
