@@ -84,7 +84,7 @@ Every report names the Home Assistant it came from (subject `[Name] …` and the
 
 The report e-mail uses the Calibre Intelligent Living look (navy header with the logo embedded in the message, Cinzel/Montserrat type, gold accents).
 
-A report sent in the first minutes after a restart (while *Ignore unavailable during startup* is in effect) carries a note saying when Home Assistant restarted and when offline and unavailable counting resumes, since those counts are held back until then.
+A report sent in the first minutes after a restart (while *Ignore unavailable during startup* is in effect) carries a note saying when Home Assistant restarted and when offline and unavailable counting resumes, since those counts are held back until then. A full report then follows on its own a minute after counting resumes (title ending *(full, after restart)*), sent the same way; several early reports share one follow-up.
 
 Until the login and key are filled in, reports go to Home Assistant's notifications with a note saying why.
 

@@ -4,7 +4,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from freezegun.api import FrozenDateTimeFactory
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import async_fire_time_changed, MockConfigEntry
 
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
@@ -595,11 +595,28 @@ async def test_report_notes_restart_grace(hass: HomeAssistant, freezer: FrozenDa
     await hass.services.async_call(DOMAIN, "send_report", blocking=True)
     await hass.async_block_till_done()
     assert "Note: Home Assistant restarted at" in calls[0]["message"]
+    assert "A full report follows automatically at" in calls[0]["message"]
     assert "Just restarted." in calls[0]["data"]["html"]
 
-    calls.clear()
-    freezer.tick(timedelta(minutes=16))
+    # A second report during the grace period does not add a second follow-up.
     await hass.services.async_call(DOMAIN, "send_report", blocking=True)
     await hass.async_block_till_done()
+    assert len(calls) == 2
+
+    # When the checks resume, the full report goes out on its own, once.
+    calls.clear()
+    freezer.tick(timedelta(minutes=17))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+    assert calls[0]["title"].endswith("(full, after restart)")
     assert "restarted" not in calls[0]["message"]
     assert "Just restarted." not in calls[0]["data"]["html"]
+
+    # Outside the grace period nothing extra is scheduled.
+    calls.clear()
+    await hass.services.async_call(DOMAIN, "send_report", blocking=True)
+    freezer.tick(timedelta(minutes=30))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(calls) == 1

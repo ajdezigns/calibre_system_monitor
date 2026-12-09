@@ -14,7 +14,11 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_call_later, async_track_time_change
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_point_in_utc_time,
+    async_track_time_change,
+)
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
@@ -122,6 +126,8 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             update_interval=timedelta(seconds=self.options[CONF_UPDATE_INTERVAL]),
         )
         self._ready = False
+        self._follow_up = None  # cancels the pending after-restart report
+        self._follow_up_action: str | None = None
         self._ha_started: datetime | None = None
         self._scan: ScanResult | None = None
         self._last_scan: datetime | None = None
@@ -356,20 +362,19 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
 
     def startup_note(self, now: datetime | None = None) -> str | None:
         """Say so when a report is made while unavailable checks are paused after a restart."""
-        grace = self.options[CONF_STARTUP_GRACE]
-        if not grace or self._ha_started is None:
-            return None
-        now = now or dt_util.utcnow()
-        resume = self._ha_started + timedelta(minutes=grace)
-        if now >= resume:
+        resume = self._grace_ends(now)
+        if resume is None:
             return None
         fmt = "%H:%M"
-        return (
+        note = (
             f"Home Assistant restarted at {dt_util.as_local(self._ha_started).strftime(fmt)}. "
             f"Offline devices and unavailable entities are not counted until "
             f"{dt_util.as_local(resume).strftime(fmt)}, while integrations reconnect, "
             "so this report may show fewer issues than there are."
         )
+        if self._follow_up is not None:
+            note += f" A full report follows automatically at {dt_util.as_local(resume + timedelta(minutes=1)).strftime(fmt)}."
+        return note
 
     def _past_grace(self, now: datetime) -> bool:
         if self._ha_started is None:
@@ -402,8 +407,12 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         labels = [issue_label(*items[k]) for k in new]
         self.hass.async_create_task(self._send(data, labels, mark=set(new), as_needed=True))
 
-    async def async_send_report(self, scheduled: bool = False, action: str | None = None) -> dict[str, Any] | None:
+    async def async_send_report(
+        self, scheduled: bool = False, action: str | None = None, follow_up: bool = False
+    ) -> dict[str, Any] | None:
         """Run the checks and send the full report now. Returns False if skipped."""
+        if not follow_up:
+            self._schedule_follow_up(action)
         self._sending = True  # no "as needed" mail while this one is prepared
         try:
             await self.async_request_scan()
@@ -417,7 +426,44 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         new = sorted(keys - (self._notified or set())) if self._notified is not None else []
         items = issue_items(data)
         labels = [issue_label(c, items[(c, i)]) for c, i in (k.split(":", 1) for k in new) if (c, i) in items]
-        return await self._send(data, labels, mark=keys, as_needed=False, action=action, raise_errors=not scheduled)
+        return await self._send(
+            data, labels, mark=keys, as_needed=False, action=action,
+            raise_errors=not scheduled and not follow_up, follow_up=follow_up,
+        )
+
+    @callback
+    def _schedule_follow_up(self, action: str | None) -> None:
+        """A report made while unavailable checks are paused gets a full one when they resume."""
+        resume = self._grace_ends()
+        if resume is None:
+            return
+        self._follow_up_action = action
+        if self._follow_up is not None:
+            return  # one follow-up covers every report sent during this restart
+
+        async def _go(_now: datetime) -> None:
+            self._follow_up = None
+            try:
+                await self.async_send_report(action=self._follow_up_action, follow_up=True)
+            except Exception:  # noqa: BLE001 - never let a background send crash
+                _LOGGER.exception("The full report after the restart could not be sent")
+
+        self._follow_up = async_track_point_in_utc_time(self.hass, _go, resume + timedelta(minutes=1))
+        self.config_entry.async_on_unload(self._cancel_follow_up)
+
+    @callback
+    def _cancel_follow_up(self) -> None:
+        if self._follow_up is not None:
+            self._follow_up()
+            self._follow_up = None
+
+    def _grace_ends(self, now: datetime | None = None) -> datetime | None:
+        """When unavailable checks resume after the restart, or None if they are not paused."""
+        grace = self.options[CONF_STARTUP_GRACE]
+        if not grace or self._ha_started is None:
+            return None
+        resume = self._ha_started + timedelta(minutes=grace)
+        return resume if (now or dt_util.utcnow()) < resume else None
 
     async def _send(
         self,
@@ -427,6 +473,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         as_needed: bool,
         action: str | None = None,
         raise_errors: bool = False,
+        follow_up: bool = False,
     ) -> dict[str, Any] | None:
         o = self.options
         self._sending = True
@@ -438,6 +485,8 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             title = f"[{report['instance']}] {o[CONF_REPORT_TITLE]}"
             if as_needed:
                 title = f"{title}: {len(new_labels)} new issue(s)"
+            elif follow_up:
+                title = f"{title} (full, after restart)"
             kwargs = {
                 "full_text": report_text(report),
                 "html": o[CONF_REPORT_HTML],
