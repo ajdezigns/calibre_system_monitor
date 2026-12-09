@@ -32,6 +32,7 @@ _CSS = (
     ".tiles td{border:0;text-align:center;padding:8px}"
     ".n{font-size:24px;font-weight:700}.bad{color:#d70015}.ok{color:#248a3d}"
     "code{font-size:12px;color:#3a3a3c}"
+    ".where{font-size:14px;margin:2px 0 4px}.where a{color:#0066cc}"
 )
 
 
@@ -75,8 +76,14 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
         f'<td><div class="n {"bad" if n else "ok"}">{n}</div><div class="muted">{e(label)}</div></td>'
         for label, n in tiles
     )
+    where = ""
+    if report.get("instance"):
+        where = f'<div class="where">Home Assistant: <b>{e(report["instance"])}</b>'
+        if report.get("url"):
+            where += f' · <a href="{e(report["url"])}">Open</a>'
+        where += "</div>"
     parts = [
-        f'<div class="card"><h1>{e(title)}</h1>'
+        f'<div class="card"><h1>{e(title)}</h1>{where}'
         f'<div class="muted">{report["total_issues"]} issue(s) · {e(_local(report.get("updated")))}</div>'
         f'<table class="tiles"><tr>{tile_html}</tr></table></div>'
     ]
@@ -162,7 +169,10 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
 def summary_text(report: dict[str, Any], new_items: list[str] | None = None) -> str:
     """Short plain-text summary (for push notifications and the text part of the mail)."""
     c = report["counts"]
-    lines = [
+    lines = []
+    if report.get("instance"):
+        lines.append(f"Home Assistant: {report['instance']}" + (f" ({report['url']})" if report.get("url") else ""))
+    lines += [
         f"{report['total_issues']} issue(s): {c.get('offline_devices', 0)} offline devices, "
         f"{c.get('unavailable', 0)} unavailable entities, {c.get('low_batteries', 0)} low batteries, "
         f"{c.get('stale_devices', 0)} stale devices, "

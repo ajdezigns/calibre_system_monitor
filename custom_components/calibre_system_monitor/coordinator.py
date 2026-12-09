@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_time_change
+from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -30,6 +31,7 @@ from .const import (
     CAT_STALE,
     CAT_UNAVAILABLE,
     CONF_BATTERY_ENABLED,
+    CONF_INSTANCE_NAME,
     CONF_OPTIN_DASHBOARDS,
     CONF_OPTIN_INTEGRATIONS,
     CONF_REPORT_ACTION,
@@ -337,6 +339,21 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             item["used_in_config"] = any(e in referenced for e in item["entity_ids"])
 
     # ---- scheduled / as-needed report --------------------------------------
+    @property
+    def instance_name(self) -> str:
+        """Name of this Home Assistant in reports (option, else the home name)."""
+        return (
+            str(self.options.get(CONF_INSTANCE_NAME) or "").strip()
+            or self.hass.config.location_name
+            or "Home Assistant"
+        )
+
+    def _instance_url(self) -> str | None:
+        try:
+            return get_url(self.hass, prefer_external=True, allow_cloud=True)
+        except NoURLAvailableError:
+            return None
+
     def _past_grace(self, now: datetime) -> bool:
         if self._ha_started is None:
             return False
@@ -398,7 +415,9 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         self._sending = True
         try:
             report = build_report(data)
-            title = o[CONF_REPORT_TITLE]
+            report["instance"] = self.instance_name
+            report["url"] = self._instance_url()
+            title = f"[{report['instance']}] {o[CONF_REPORT_TITLE]}"
             if as_needed:
                 title = f"{title}: {len(new_labels)} new issue(s)"
             kwargs = {

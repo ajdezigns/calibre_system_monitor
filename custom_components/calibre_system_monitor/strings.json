@@ -157,13 +157,15 @@
           "report_new_categories": "New issues that trigger a report",
           "report_min_gap_hours": "At most one 'as needed' report every",
           "report_html": "Formatted (HTML) e-mail",
-          "report_include_unavailable": "Include unavailable entities in the e-mail"
+          "report_include_unavailable": "Include unavailable entities in the e-mail",
+          "instance_name": "Name of this Home Assistant"
         },
         "data_description": {
           "report_notify_action": "E-mail (built-in sender) uses the E-mail server page. You can also pick a notify action, for example a phone; it gets a short summary when HTML is off.",
           "report_on_new": "Each new issue is reported once. If it clears and comes back, it is reported again.",
           "report_min_gap_hours": "New issues found sooner wait and go out together in the next report.",
-          "report_html": "Turn off for push notifications: they then get a short summary."
+          "report_html": "Turn off for push notifications: they then get a short summary.",
+          "instance_name": "Shown in the subject and at the top of every report, so you can tell sites apart. Leave empty to use the home name from Settings → System → General."
         }
       },
       "email": {

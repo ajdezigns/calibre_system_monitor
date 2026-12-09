@@ -92,6 +92,7 @@ DEFAULT_SCAN_IGNORED_FILES: Final = [
 # ---- Scheduled report ----
 CONF_REPORT_ACTION: Final = "report_notify_action"
 CONF_REPORT_TITLE: Final = "report_title"
+CONF_INSTANCE_NAME: Final = "instance_name"
 CONF_REPORT_DAILY: Final = "report_daily"
 CONF_REPORT_TIME: Final = "report_time"
 CONF_REPORT_SKIP_CLEAN: Final = "report_skip_if_clean"
@@ -183,6 +184,7 @@ DEFAULT_OPTIONS: Final[dict] = {
     # scheduled report
     CONF_REPORT_ACTION: "notify.persistent_notification",
     CONF_REPORT_TITLE: NAME + " report",
+    CONF_INSTANCE_NAME: "",  # empty: use the home name from Settings → System → General
     CONF_REPORT_DAILY: True,
     CONF_REPORT_TIME: "08:00:00",
     CONF_REPORT_SKIP_CLEAN: True,

@@ -50,6 +50,7 @@ from .const import (
     CONF_IGNORE_NETWORK_CLIENTS,
     CONF_INCLUDE_DIAGNOSTIC,
     CONF_INCLUDE_UNKNOWN,
+    CONF_INSTANCE_NAME,
     CONF_OPTIN_DASHBOARDS,
     CONF_OPTIN_DEVICES,
     CONF_OPTIN_ENTITIES,
@@ -295,6 +296,7 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                 vol.Required(CONF_REPORT_ACTION): SelectSelector(
                     SelectSelectorConfig(options=choices, custom_value=True)
                 ),
+                vol.Optional(CONF_INSTANCE_NAME): TextSelector(),
                 vol.Required(CONF_REPORT_TITLE): TextSelector(),
                 vol.Required(CONF_REPORT_DAILY): _BOOL,
                 vol.Required(CONF_REPORT_TIME): TimeSelector(),

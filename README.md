@@ -74,6 +74,8 @@ No e-mail integration is needed: pick **E-mail (built-in sender)** under *Send w
 | From address | an address verified in Brevo (Senders, domains & dedicated IPs) |
 | Send to | one or more addresses |
 
+Every report names the Home Assistant it came from (subject `[Name] …` and the report header, with a link to open it). The name is the home name from Settings → System → General unless you set **Name of this Home Assistant** under Report e-mail.
+
 Until the login and key are filled in, reports go to Home Assistant's notifications with a note saying why.
 
 `calibre_system_monitor.send_report` sends it right away (optionally with another `notify_action`).

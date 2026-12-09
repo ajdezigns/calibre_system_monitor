@@ -395,7 +395,9 @@ async def test_send_report_action_html(hass: HomeAssistant) -> None:
     await hass.services.async_call(DOMAIN, "send_report", blocking=True)
     await hass.async_block_till_done()
     assert len(calls) == 1
-    assert calls[0]["title"].startswith("Calibre Intelligent Living")
+    assert calls[0]["title"] == "[test home] Calibre Intelligent Living - System Monitor report"
+    assert calls[0]["message"].startswith("Home Assistant: test home")
+    assert "Home Assistant: <b>test home</b>" in calls[0]["data"]["html"]
     assert "1 low batteries" in calls[0]["message"]
     html = calls[0]["data"]["html"]
     assert "<h2>Low batteries (1)</h2>" in html and "5%" in html
@@ -483,7 +485,9 @@ async def test_builtin_email(hass: HomeAssistant) -> None:
 
         entry = hass.config_entries.async_entries(DOMAIN)[0]
         hass.config_entries.async_update_entry(
-            entry, options={**entry.options, "smtp_username": "u@smtp-brevo.com", "smtp_password": "key"}
+            entry,
+            options={**entry.options, "smtp_username": "u@smtp-brevo.com", "smtp_password": "key",
+                     "instance_name": "Cottage"},
         )
         assert await hass.config_entries.async_reload(entry.entry_id)
         response = await hass.services.async_call(DOMAIN, "send_report", blocking=True, return_response=True)
@@ -491,7 +495,7 @@ async def test_builtin_email(hass: HomeAssistant) -> None:
     assert len(sent) == 1
     options, subject, text, html = sent[0]
     assert options["smtp_recipients"] == ["me@example.com"]
-    assert subject.startswith("Calibre Intelligent Living")
+    assert subject.startswith("[Cottage] Calibre Intelligent Living")
     assert "1 low batteries" in text and "<h2>Low batteries (1)</h2>" in html
 
 
