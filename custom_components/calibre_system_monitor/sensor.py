@@ -121,12 +121,14 @@ class HealthSensor(SystemMonitorEntity, SensorEntity):
     platform_domain = "sensor"
     entity_description: HealthSensorDescription
     _attr_state_class = SensorStateClass.MEASUREMENT
+    # Long lists stay out of the recorder database.
+    _unrecorded_attributes = frozenset(
+        {"entities", "offline_devices", "devices", "batteries", "actions", "scan_errors", "last_scan", "last_update"}
+    )
 
     def __init__(self, coordinator, description: HealthSensorDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
-        # Long lists stay out of the recorder database.
-        self._unrecorded_attributes = description.list_attrs | {"last_scan", "last_update"}
 
     @property
     def native_value(self) -> int | None:

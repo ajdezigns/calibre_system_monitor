@@ -214,9 +214,11 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
                 # `action: script.foo` is valid when script.foo exists.
                 if is_service or exists or ctx.entity_excluded(ref.ref_id, None, None):
                     continue
-                missing_actions.setdefault(
+                used = missing_actions.setdefault(
                     ref.ref_id, {"action": ref.ref_id, "used_in": []}
-                )["used_in"].append(where)
+                )["used_in"]
+                if len(used) < 20:
+                    used.append(where)
                 continue
 
             if not exists and is_service:
@@ -233,7 +235,8 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             item = missing_entities.setdefault(
                 ref.ref_id, {"entity_id": ref.ref_id, "status": status, "used_in": []}
             )
-            item["used_in"].append(where)
+            if len(item["used_in"]) < 20:
+                item["used_in"].append(where)
 
         data.missing_entities = sorted(missing_entities.values(), key=lambda i: i["entity_id"])
         data.missing_actions = sorted(missing_actions.values(), key=lambda i: i["action"])

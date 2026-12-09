@@ -26,7 +26,11 @@ _SKIP_DIRS = {
     "image",
     "media",
 }
-_MAX_FILE_BYTES = 5 * 1024 * 1024
+_MAX_FILE_BYTES = 1024 * 1024
+_MAX_LINE_CHARS = 1000  # longer lines (embedded images, minified JSON) are skipped
+_MAX_FILES = 3000
+_MAX_REFERENCES = 200000
+_MAX_DEPTH = 6
 
 # Object ids that are really file extensions ("!include input_number.yaml").
 _FILE_EXTENSIONS = {
@@ -69,15 +73,17 @@ def _strip_comment(line: str) -> str:
     return line if idx == -1 else line[:idx]
 
 
-def build_ref_regex(domains: set[str]) -> re.Pattern[str]:
-    """Regex matching `<domain>.<object_id>` for the given domains."""
-    alt = "|".join(sorted((re.escape(d) for d in domains), key=len, reverse=True))
-    return re.compile(rf"(?<![A-Za-z0-9_\-/@])({alt})\.([a-z0-9_]+)")
+# One simple pattern; the domain is checked with a set lookup afterwards.
+# (A big alternation of domains is very slow, and `re` never releases the GIL.)
+_REF_RE = re.compile(r"(?<![A-Za-z0-9_\-/@])([a-z][a-z0-9_]*)\.([a-z0-9_]+)")
 
 
-def _iter_refs(line: str, regex: re.Pattern[str]):
+def _iter_refs(line: str, domains: set[str]):
     """Yield `domain.object_id` strings found in a line."""
-    for match in regex.finditer(line):
+    for match in _REF_RE.finditer(line):
+        domain, object_id = match.group(1), match.group(2)
+        if domain not in domains:
+            continue
         start, end = match.span()
         if start > 0 and line[start - 1] == ".":
             # Allow `states.sensor.x`, reject `foo.sensor.x`.
@@ -86,9 +92,9 @@ def _iter_refs(line: str, regex: re.Pattern[str]):
         nxt = line[end : end + 1]
         if nxt in ("*", "("):  # wildcard or a function call
             continue
-        if match.group(2) in _FILE_EXTENSIONS:
+        if object_id in _FILE_EXTENSIONS:
             continue
-        yield f"{match.group(1)}.{match.group(2)}"
+        yield f"{domain}.{object_id}"
 
 
 def _is_ignored(rel_path: str, ignored: list[str]) -> bool:
@@ -100,7 +106,12 @@ def _collect_files(
 ) -> list[Path]:
     files: list[Path] = []
     for root, dirs, names in os.walk(config_dir):
+        depth = len(Path(root).relative_to(config_dir).parts)
+        if depth >= _MAX_DEPTH:
+            dirs[:] = []
         dirs[:] = [d for d in dirs if d not in _SKIP_DIRS and not d.startswith(".")]
+        if len(files) >= _MAX_FILES:
+            break
         for name in names:
             if not name.endswith((".yaml", ".yml")):
                 continue
@@ -127,7 +138,6 @@ def scan_config(
     started = time.monotonic()
     result = ScanResult()
     base = Path(config_dir)
-    regex = build_ref_regex(domains)
 
     for path in _collect_files(base, ignored_files, scan_dashboards):
         rel = path.relative_to(base).as_posix()
@@ -145,16 +155,23 @@ def scan_config(
         current_automation: str | None = None
 
         for lineno, raw in enumerate(text.splitlines(), start=1):
+            if lineno % 200 == 0:
+                time.sleep(0)  # let the event loop run
+            if len(raw) > _MAX_LINE_CHARS:
+                continue
             if is_automations and (m := _AUTOMATION_ID_RE.match(raw)):
                 current_automation = m.group(1)
             line = _strip_comment(raw)
             if not line.strip() or "!secret" in line:
                 continue
             kind = "action" if _ACTION_KEY_RE.match(line) else "entity"
-            for ref in _iter_refs(line, regex):
+            for ref in _iter_refs(line, domains):
                 result.references.append(
                     Reference(kind, ref, rel, lineno, current_automation)
                 )
+        if len(result.references) >= _MAX_REFERENCES:
+            result.errors.append("stopped: too many references")
+            break
 
     result.duration = round(time.monotonic() - started, 3)
     return result
