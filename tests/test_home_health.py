@@ -337,6 +337,7 @@ async def test_offline_device_folding_and_unavailable_exclusions(hass: HomeAssis
     _, switch = _device(hass, "zha_fake", "sw", "USW Flex Mini")
     dev_reg.async_update_device(switch.id, manufacturer="Ubiquiti Networks", model="USW Flex Mini")
     _entity(hass, ce, switch, "sensor", "unifi_insights", "u4", "flex_cpu", "unavailable")
+    _entity(hass, ce, switch, "button", "unifi_insights", "u5", "flex_laptop_reconnect", "unavailable")
 
     entry = await _setup(hass, scan_enabled=False)
     offline = hass.states.get("sensor.calibre_monitor_offline_devices")
@@ -359,5 +360,5 @@ async def test_offline_device_folding_and_unavailable_exclusions(hass: HomeAssis
     unavail = hass.states.get("sensor.calibre_monitor_unavailable_entities").attributes["entities"]
     assert {e["entity_id"] for e in unavail} == {
         "sensor.flex_cpu", "sensor.plug_power", "sensor.plug_battery_plus", "media_player.web_player",
-        "device_tracker.phone", "switch.phone_block", "switch.iot",
+        "device_tracker.phone", "switch.phone_block", "switch.iot", "button.flex_laptop_reconnect",
     }

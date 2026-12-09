@@ -51,6 +51,7 @@ CONF_IGNORE_NETWORK_CLIENTS: Final = "unavailable_ignore_network_clients"
 # Integrations whose client devices come and go all the time (phones, laptops, WLANs).
 NETWORK_INTEGRATIONS: Final = frozenset({"unifi", "unifi_insights"})
 NETWORK_CLIENT_MODELS: Final = frozenset({"UniFi WLAN", "Network Client"})
+NETWORK_CLIENT_SUFFIXES: Final = ("_reconnect", "_allow")
 MAX_FOLDED_ENTITIES: Final = 20
 
 # ---- Stale (frozen) device check ----

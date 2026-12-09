@@ -61,6 +61,7 @@ from .const import (
     DOMAIN,
     MAX_FOLDED_ENTITIES,
     NETWORK_CLIENT_MODELS,
+    NETWORK_CLIENT_SUFFIXES,
     NETWORK_INTEGRATIONS,
     STATELESS_DOMAINS,
     TIER_COUNT,
@@ -227,6 +228,9 @@ def _network_client(state: State, entry: er.RegistryEntry | None, device: dr.Dev
     if entry is None or entry.platform not in NETWORK_INTEGRATIONS:
         return False
     if state.domain == "device_tracker" or device is None:
+        return True
+    # Per-client controls (UniFi Insights puts them on the access point or switch).
+    if state.entity_id.endswith(NETWORK_CLIENT_SUFFIXES) and state.domain in ("button", "switch"):
         return True
     if device.model in NETWORK_CLIENT_MODELS:
         return True
