@@ -227,6 +227,20 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
             _table(["Integration", "Count", "Entities"], rows, len(rows)),
         ))
 
+    repairs = report.get("repairs") or []
+    if repairs:
+        sev = {"critical": "lv-bad", "error": "lv-bad", "warning": "lv-warn"}
+        parts.append(_section("Repairs", len(repairs), _table(
+            ["Severity", "Issue", "Integration", "Since"],
+            [[
+                f'<span class="{sev.get(r["severity"], "")}">{e(r["severity"].capitalize())}</span>',
+                e(r["title"]),
+                e(r["integration"]),
+                e(r["since"]),
+            ] for r in repairs[:MAX_ROWS]],
+            len(repairs),
+        )))
+
     system = report.get("system") or []
     if system:
         marks = {"bad": "● ", "warn": "▲ "}

@@ -744,3 +744,23 @@ async def test_system_thresholds_are_options(hass: HomeAssistant) -> None:
     result = await hass.config_entries.options.async_configure(result["flow_id"], values)
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "save"})
     assert entry.options["sys_disk_warn"] == 70 and entry.options["sys_backup_bad_days"] == 14
+
+
+async def test_report_repairs_section(hass: HomeAssistant) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    calls = _capture_notify(hass)
+    ir.async_create_issue(hass, "test", "old_thing", is_fixable=False, severity=ir.IssueSeverity.ERROR,
+                          translation_key="old_thing_removed")
+    ir.async_create_issue(hass, "test", "ignored", is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                          translation_key="ignored_issue")
+    ir.async_ignore_issue(hass, "test", "ignored", True)
+    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me", report_on_new=False)
+    await hass.services.async_call(DOMAIN, "send_report", blocking=True)
+    await hass.async_block_till_done()
+    html = calls[0]["data"]["html"]
+    assert "<h2>Repairs (1)</h2>" in html
+    assert "old thing removed" in html and "ignored issue" not in html
+    assert html.index("<h2>Repairs (1)</h2>") < html.index("<h2>System</h2>")
+    assert "== Repairs (1) ==" in calls[0]["message"]
+    assert "Repairs:" not in html.split("<h2>System</h2>")[1]

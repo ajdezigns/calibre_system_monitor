@@ -285,13 +285,6 @@ async def async_collect(
     except Exception:  # noqa: BLE001
         pass
     try:
-        from homeassistant.helpers import issue_registry as ir
-
-        active = [i for i in ir.async_get(hass).issues.values() if i.active and not i.dismissed_version]
-        add("Repairs", str(len(active)), "warn" if active else "ok")
-    except Exception:  # noqa: BLE001
-        pass
-    try:
         backup = _last_backup(hass)
         if backup is None:
             add("Last backup", "none found", "warn")
@@ -325,3 +318,48 @@ def warnings(rows: list[dict[str, str]]) -> list[str]:
     bad = [f"{r['label']}: {r['value']}" for r in rows if r.get("level") == "bad"]
     warn = [f"{r['label']}: {r['value']}" for r in rows if r.get("level") == "warn"]
     return bad + warn
+
+
+SEVERITY_ORDER = {"critical": 0, "error": 1, "warning": 2}
+
+
+async def async_repairs(hass: HomeAssistant) -> list[dict[str, str]]:
+    """Open (not ignored) items from Settings -> Repairs, worst first."""
+    try:
+        from homeassistant.helpers import issue_registry as ir
+        from homeassistant.helpers.translation import async_get_translations
+
+        issues = [i for i in ir.async_get(hass).issues.values() if i.active and not i.dismissed_version]
+        if not issues:
+            return []
+        domains = {i.domain for i in issues}
+        try:
+            texts = await async_get_translations(hass, hass.config.language, "issues", domains)
+        except Exception:  # noqa: BLE001
+            texts = {}
+    except Exception:  # noqa: BLE001
+        _LOGGER.debug("Could not read repairs", exc_info=True)
+        return []
+
+    out: list[dict[str, str]] = []
+    for issue in issues:
+        title = None
+        if issue.translation_key:
+            title = texts.get(f"component.{issue.domain}.issues.{issue.translation_key}.title")
+        if title:
+            try:
+                title = title.format(**(issue.translation_placeholders or {}))
+            except (KeyError, IndexError, ValueError):
+                pass
+        title = title or (issue.translation_key or issue.issue_id).replace("_", " ")
+        severity = str(getattr(issue.severity, "value", issue.severity) or "warning")
+        created = dt_util.as_local(issue.created).strftime("%Y-%m-%d") if issue.created else "-"
+        out.append({
+            "title": title,
+            "integration": issue.domain,
+            "severity": severity,
+            "since": created,
+            "fixable": "yes" if issue.is_fixable else "no",
+        })
+    out.sort(key=lambda r: (SEVERITY_ORDER.get(r["severity"], 3), r["integration"], r["title"]))
+    return out

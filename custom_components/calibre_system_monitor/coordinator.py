@@ -68,7 +68,7 @@ from .const import (
 )
 from .report_mail import EmailNotConfigured, async_send, async_send_email, summary_text
 
-from .sysinfo import async_collect as async_collect_system
+from .sysinfo import async_collect as async_collect_system, async_repairs
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -487,6 +487,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             report["instance"] = self.instance_name
             report["url"] = self._instance_url()
             report["startup_note"] = self.startup_note()
+            report["repairs"] = await async_repairs(self.hass)
             if o[CONF_REPORT_SYSTEM_INFO]:
                 report["system"] = await async_collect_system(
                     self.hass, self._ha_started, lookup_wan=o[CONF_REPORT_WAN_IP],
@@ -664,6 +665,12 @@ def report_text(report: dict[str, Any]) -> str:
         "Missing actions in config",
         [f"{m['action']}  {', '.join(m['used_in'][:5])}" for m in report["missing_actions"]],
     )
+    repairs = report.get("repairs") or []
+    if repairs:
+        section(
+            "Repairs",
+            [f"[{r['severity']}] {r['title']}  ({r['integration']}, since {r['since']})" for r in repairs],
+        )
     if system:
         lines.append("== System ==")
         marks = {"bad": "!! ", "warn": "! "}
