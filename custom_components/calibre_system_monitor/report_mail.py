@@ -57,9 +57,11 @@ _CSS = (
     "table{border-collapse:collapse;width:100%;font-size:13px}"
     f"th,td{{text-align:left;padding:7px 8px;border-bottom:1px solid {LINE};vertical-align:top}}"
     f"th{{color:{SLATE};font-weight:600;font-size:11px;letter-spacing:1px;text-transform:uppercase}}"
-    ".tiles td{border:0;text-align:center;padding:10px 4px}"
+    ".tiles{table-layout:fixed;margin-top:6px}"
+    ".tiles td{border:0;text-align:center;vertical-align:top;padding:10px 2px;width:20%}"
     f".n{{font-family:{_SERIF};font-size:28px;font-weight:700}}.bad{{color:{BRICK}}}.ok{{color:{GOLD}}}"
-    f".tiles .muted{{font-size:11px;letter-spacing:1px;text-transform:uppercase}}"
+    f".tiles .muted{{font-size:10px;line-height:1.35;letter-spacing:.6px;text-transform:uppercase}}"
+    "@media (max-width:480px){.n{font-size:22px}.tiles .muted{font-size:8.5px;letter-spacing:.2px}}"
     f"code{{font-size:12px;color:{NAVY_RAISED}}}"
     f"ul{{margin:0;padding-left:20px}}li{{margin:3px 0}}"
     f".foot{{text-align:center;color:{SLATE};font-size:11px;letter-spacing:2px;padding:8px 0 4px}}"
@@ -104,7 +106,8 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
         ("Missing references", counts.get("missing_entities", 0) + counts.get("missing_actions", 0)),
     ]
     tile_html = "".join(
-        f'<td><div class="n {"bad" if n else "ok"}">{n}</div><div class="muted">{e(label)}</div></td>'
+        f'<td width="20%"><div class="n {"bad" if n else "ok"}">{n}</div>'
+        f'<div class="muted">{"<br>".join(e(w) for w in label.split(" ", 1))}</div></td>'
         for label, n in tiles
     )
     where = ""
