@@ -19,6 +19,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
+from .const import SYSTEM_THRESHOLDS
+
 _LOGGER = logging.getLogger(__name__)
 
 WAN_URLS = ("https://api.ipify.org", "https://ifconfig.me/ip")
@@ -134,14 +136,9 @@ def _pct(used: float, total: float) -> str:
     return f"{used / total * 100:.0f}%" if total else "-"
 
 
-# Warning levels: "ok" (plain), "warn" (amber), "bad" (red).
-DISK_WARN, DISK_BAD, DISK_FREE_BAD_GB = 80, 90, 5
-RAM_WARN, RAM_BAD = 85, 95
-SWAP_WARN = 50
-LOAD_WARN, LOAD_BAD = 1.0, 2.0  # 15-min load per CPU
-TEMP_WARN, TEMP_BAD = 75, 85
-DB_WARN_GB, DB_SHARE_OF_FREE = 5, 0.5
-BACKUP_WARN_DAYS, BACKUP_BAD_DAYS = 2, 7
+# Warning levels: "ok" (plain), "warn" (amber), "bad" (red). Thresholds come
+# from the options (Configure -> System diagnostics); see const.SYSTEM_THRESHOLDS.
+DB_SHARE_OF_FREE = 0.5
 
 
 def _level(value: float, warn: float, bad: float | None = None) -> str:
@@ -166,9 +163,13 @@ def _log_errors(hass: HomeAssistant) -> tuple[int, int] | None:
 
 
 async def async_collect(
-    hass: HomeAssistant, ha_started: datetime | None, lookup_wan: bool = True
+    hass: HomeAssistant,
+    ha_started: datetime | None,
+    lookup_wan: bool = True,
+    thresholds: dict[str, float] | None = None,
 ) -> list[dict[str, str]]:
     """Rows of {label, value, level} describing this Home Assistant and its machine."""
+    t = {**SYSTEM_THRESHOLDS, **(thresholds or {})}
     rows: list[dict[str, str]] = []
 
     def add(label: str, value: str, level: str = "ok") -> None:
@@ -223,11 +224,11 @@ async def async_collect(
     if "ram" in machine:
         used, total = machine["ram"]
         add("RAM", f"{_size(used)} of {_size(total)} used ({_pct(used, total)})",
-            _level(used / total * 100, RAM_WARN, RAM_BAD))
+            _level(used / total * 100, t["sys_ram_warn"], t["sys_ram_bad"]))
     if "swap" in machine:
         used, total = machine["swap"]
         add("Swap", f"{_size(used)} of {_size(total)} used ({_pct(used, total)})",
-            _level(used / total * 100, SWAP_WARN))
+            _level(used / total * 100, t["sys_swap_warn"]))
 
     free_bytes: float | None = None
     disk: tuple[float, float, float] | None = None
@@ -239,7 +240,7 @@ async def async_collect(
     if disk:
         used, total, free_bytes = disk
         pct = used / total * 100 if total else 0
-        level = "bad" if free_bytes < DISK_FREE_BAD_GB * GIB else _level(pct, DISK_WARN, DISK_BAD)
+        level = "bad" if free_bytes < t["sys_disk_free_min_gb"] * GIB else _level(pct, t["sys_disk_warn"], t["sys_disk_bad"])
         add("Disk", f"{_size(free_bytes)} free of {_size(total)} ({_pct(used, total)} used)", level)
     if "db_size" in machine:
         size = machine["db_size"]
@@ -247,7 +248,7 @@ async def async_collect(
         note = ""
         if free_bytes is not None and size > free_bytes * DB_SHARE_OF_FREE:
             level, note = "bad", " (more than half the free disk space)"
-        elif size >= DB_WARN_GB * GIB:
+        elif size >= t["sys_db_warn_gb"] * GIB:
             level, note = "warn", " (large: consider a shorter recorder history)"
         add("Database", _size(size) + note, level)
 
@@ -255,9 +256,9 @@ async def async_collect(
         load = machine["load"]
         cpus = machine.get("cpus") or 1
         text = f"{load[0]:.2f} / {load[1]:.2f} / {load[2]:.2f} (1/5/15 min) · {cpus} CPU" + ("s" if cpus > 1 else "")
-        add("CPU load", text, _level(load[2] / cpus, LOAD_WARN, LOAD_BAD))
+        add("CPU load", text, _level(load[2] / cpus, t["sys_load_warn"], t["sys_load_bad"]))
     if "cpu_temp" in machine:
-        add("CPU temperature", f"{machine['cpu_temp']:.0f} °C", _level(machine["cpu_temp"], TEMP_WARN, TEMP_BAD))
+        add("CPU temperature", f"{machine['cpu_temp']:.0f} °C", _level(machine["cpu_temp"], t["sys_temp_warn"], t["sys_temp_bad"]))
 
     if "uptime" in machine:
         add("Machine uptime", _duration(machine["uptime"]))
@@ -296,7 +297,7 @@ async def async_collect(
             add("Last backup", "none found", "warn")
         else:
             text, age_days = backup
-            add("Last backup", text, _level(age_days, BACKUP_WARN_DAYS, BACKUP_BAD_DAYS))
+            add("Last backup", text, _level(age_days, t["sys_backup_warn_days"], t["sys_backup_bad_days"]))
     except Exception:  # noqa: BLE001
         pass
     add("Entities / integrations", f"{len(hass.states.async_all())} / {len(hass.config_entries.async_entries())}")

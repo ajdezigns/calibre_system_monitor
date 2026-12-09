@@ -103,6 +103,23 @@ CONF_REPORT_HTML: Final = "report_html"
 CONF_REPORT_INCLUDE_UNAVAILABLE: Final = "report_include_unavailable"
 CONF_REPORT_SYSTEM_INFO: Final = "report_system_info"
 CONF_REPORT_WAN_IP: Final = "report_wan_ip"
+
+# System diagnostics thresholds (amber / red)
+SYSTEM_THRESHOLDS: Final = {
+    "sys_disk_warn": 80,  # % used
+    "sys_disk_bad": 90,
+    "sys_disk_free_min_gb": 5,  # red below this much free space
+    "sys_ram_warn": 85,  # % used
+    "sys_ram_bad": 95,
+    "sys_swap_warn": 50,  # % used
+    "sys_load_warn": 1.0,  # 15-min load per CPU core
+    "sys_load_bad": 2.0,
+    "sys_temp_warn": 75,  # deg C
+    "sys_temp_bad": 85,
+    "sys_db_warn_gb": 5,
+    "sys_backup_warn_days": 2,
+    "sys_backup_bad_days": 7,
+}
 # Built-in e-mail (SMTP), e.g. Brevo: smtp-relay.brevo.com:587 with STARTTLS.
 REPORT_ACTION_EMAIL: Final = "email"
 CONF_SMTP_HOST: Final = "smtp_host"
@@ -197,6 +214,7 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_REPORT_INCLUDE_UNAVAILABLE: True,
     CONF_REPORT_SYSTEM_INFO: True,
     CONF_REPORT_WAN_IP: True,
+    **SYSTEM_THRESHOLDS,
     CONF_SMTP_HOST: "smtp-relay.brevo.com",
     CONF_SMTP_PORT: 587,
     CONF_SMTP_ENCRYPTION: "starttls",

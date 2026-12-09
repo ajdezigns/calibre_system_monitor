@@ -59,7 +59,8 @@
           "save": "Save and close",
           "report": "Report e-mail (daily / as needed)",
           "email": "E-mail server (Brevo / SMTP)",
-          "discard": "Close without saving"
+          "discard": "Close without saving",
+          "system": "System diagnostics (thresholds)"
         },
         "description": "Open a section, change what you need and press **Back to menu**. Changes are kept while you move between sections and are saved only with **Save and close**. Close without saving (or the X) discards them.\n\n{pending}"
       },
@@ -194,18 +195,14 @@
           "report_min_gap_hours": "At most one 'as needed' report every",
           "report_html": "Formatted (HTML) e-mail",
           "report_include_unavailable": "Include unavailable entities in the e-mail",
-          "instance_name": "Name of this Home Assistant",
-          "report_system_info": "Add system diagnostics at the bottom",
-          "report_wan_ip": "Look up the WAN (public) IP"
+          "instance_name": "Name of this Home Assistant"
         },
         "data_description": {
           "report_notify_action": "E-mail (built-in sender) uses the E-mail server page. You can also pick a notify action, for example a phone; it gets a short summary when HTML is off.",
           "report_on_new": "Each new issue is reported once. If it clears and comes back, it is reported again.",
           "report_min_gap_hours": "New issues found sooner wait and go out together in the next report.",
           "report_html": "Turn off for push notifications: they then get a short summary.",
-          "instance_name": "Shown in the subject and at the top of every report, so you can tell sites apart. Leave empty to use the home name from Settings → System → General.",
-          "report_system_info": "Version, local and WAN IP, RAM, free disk space, database size, CPU load and temperature, uptime, updates waiting, repairs and last backup of the machine sending the report.",
-          "report_wan_ip": "Asks api.ipify.org (or ifconfig.me) for this site's public IP each time a report is sent."
+          "instance_name": "Shown in the subject and at the top of every report, so you can tell sites apart. Leave empty to use the home name from Settings → System → General."
         },
         "submit": "Back to menu"
       },
@@ -229,13 +226,43 @@
           "smtp_recipients": "One or more addresses."
         },
         "submit": "Back to menu"
+      },
+      "system": {
+        "title": "System diagnostics",
+        "description": "The System section at the bottom of each report. A value past the first limit is marked amber (▲), past the second red (●), and both are listed near the top of the report as System needs attention.",
+        "submit": "Back to menu",
+        "data": {
+          "report_system_info": "Add system diagnostics at the bottom",
+          "report_wan_ip": "Look up the WAN (public) IP",
+          "sys_disk_warn": "Disk used: amber at",
+          "sys_disk_bad": "Disk used: red at",
+          "sys_disk_free_min_gb": "Disk free: red below",
+          "sys_ram_warn": "RAM used: amber at",
+          "sys_ram_bad": "RAM used: red at",
+          "sys_swap_warn": "Swap used: amber at",
+          "sys_load_warn": "CPU load per core: amber at",
+          "sys_load_bad": "CPU load per core: red at",
+          "sys_temp_warn": "CPU temperature: amber at",
+          "sys_temp_bad": "CPU temperature: red at",
+          "sys_db_warn_gb": "Database size: amber at",
+          "sys_backup_warn_days": "Last backup: amber when older than",
+          "sys_backup_bad_days": "Last backup: red when older than"
+        },
+        "data_description": {
+          "report_system_info": "Version, local and WAN IP, RAM, disk, database, CPU load and temperature, uptime, log errors, updates, repairs and last backup of the machine sending the report.",
+          "report_wan_ip": "Asks api.ipify.org (or ifconfig.me) for this site's public IP each time a report is sent. A failed lookup is marked amber (no internet?).",
+          "sys_load_warn": "The 15-minute load average divided by the number of CPU cores. 1.0 means the CPU is fully busy.",
+          "sys_db_warn_gb": "The database is always red when it is larger than half the free disk space.",
+          "sys_backup_warn_days": "No backup found at all is marked amber."
+        }
       }
     },
     "error": {
       "cannot_connect": "Could not connect to the e-mail server. Check the server, port and encryption.",
       "invalid_auth": "The e-mail server rejected the username or password (SMTP key).",
       "password_required": "Enter the password (SMTP key) for this username.",
-      "recipients_required": "Enter at least one address to send the report to."
+      "recipients_required": "Enter at least one address to send the report to.",
+      "red_below_amber": "The red limit must be at or above the amber limit."
     },
     "abort": {
       "discarded": "Closed without saving. No settings were changed."

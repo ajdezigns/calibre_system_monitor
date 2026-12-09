@@ -221,6 +221,7 @@ SECTION_NAMES = {
     "battery": "Low batteries",
     "config_scan": "Configuration scan",
     "report": "Report e-mail",
+    "system": "System diagnostics",
     "email": "E-mail server",
 }
 
@@ -247,8 +248,8 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
         return self.async_show_menu(
             step_id="init",
             menu_options=[
-                "general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "email",
-                "save", "discard",
+                "general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "system",
+                "email", "save", "discard",
             ],
             description_placeholders={"pending": pending},
         )
@@ -393,11 +394,45 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                 vol.Required(CONF_REPORT_MIN_GAP): _num(0, 168, 0.5, "h"),
                 vol.Required(CONF_REPORT_HTML): _BOOL,
                 vol.Required(CONF_REPORT_INCLUDE_UNAVAILABLE): _BOOL,
-                vol.Required(CONF_REPORT_SYSTEM_INFO): _BOOL,
-                vol.Required(CONF_REPORT_WAN_IP): _BOOL,
             },
             user_input,
         )
+
+    async def async_step_system(self, user_input=None) -> ConfigFlowResult:
+        pct = _num(1, 100, unit="%")
+        schema = {
+                vol.Required(CONF_REPORT_SYSTEM_INFO): _BOOL,
+                vol.Required(CONF_REPORT_WAN_IP): _BOOL,
+                vol.Required("sys_disk_warn"): pct,
+                vol.Required("sys_disk_bad"): pct,
+                vol.Required("sys_disk_free_min_gb"): _num(0, 1000, 0.5, "GB"),
+                vol.Required("sys_ram_warn"): pct,
+                vol.Required("sys_ram_bad"): pct,
+                vol.Required("sys_swap_warn"): pct,
+                vol.Required("sys_load_warn"): _num(0.1, 20, 0.1),
+                vol.Required("sys_load_bad"): _num(0.1, 20, 0.1),
+                vol.Required("sys_temp_warn"): _num(30, 120, unit="°C"),
+                vol.Required("sys_temp_bad"): _num(30, 120, unit="°C"),
+                vol.Required("sys_db_warn_gb"): _num(0.5, 500, 0.5, "GB"),
+                vol.Required("sys_backup_warn_days"): _num(1, 365, unit="days"),
+                vol.Required("sys_backup_bad_days"): _num(1, 365, unit="days"),
+        }
+        if user_input is not None:
+            errors = {
+                f"{name}_bad": "red_below_amber"
+                for name in ("sys_disk", "sys_ram", "sys_load", "sys_temp", "sys_backup")
+                if (warn := user_input.get(f"{name}_warn" if name != "sys_backup" else "sys_backup_warn_days")) is not None
+                and (bad := user_input.get(f"{name}_bad" if name != "sys_backup" else "sys_backup_bad_days")) is not None
+                and bad < warn
+            }
+            errors = {("sys_backup_bad_days" if k == "sys_backup_bad" else k): v for k, v in errors.items()}
+            if errors:
+                return self.async_show_form(
+                    step_id="system",
+                    data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), {**self.opts, **user_input}),
+                    errors=errors,
+                )
+        return await self._page("system", schema, user_input)
 
     async def async_step_email(self, user_input=None) -> ConfigFlowResult:
         login_keys = (CONF_SMTP_HOST, CONF_SMTP_PORT, CONF_SMTP_ENCRYPTION, CONF_SMTP_USERNAME, CONF_SMTP_PASSWORD)

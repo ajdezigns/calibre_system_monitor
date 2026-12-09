@@ -513,7 +513,7 @@ async def test_every_options_page_serializes(hass: HomeAssistant) -> None:
     from homeassistant.helpers import config_validation as cv
 
     entry = await _setup(hass, scan_enabled=False)
-    for page in ["general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "email"]:
+    for page in ["general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "system", "email"]:
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": page})
         assert result["type"] is FlowResultType.FORM, page
@@ -708,3 +708,39 @@ def test_system_levels() -> None:
         {"label": "RAM", "value": "ok", "level": "ok"},
     ]
     assert sysinfo.warnings(rows) == ["Disk: 1 GB free", "Repairs: 2"]
+
+
+
+async def test_system_thresholds_are_options(hass: HomeAssistant) -> None:
+    from unittest.mock import AsyncMock, patch
+
+    from custom_components.calibre_system_monitor import sysinfo
+
+    machine = {"disk": (85 * 1024**3, 100 * 1024**3, 15 * 1024**3), "ram": (50, 100)}
+    with (
+        patch.object(sysinfo, "_read_machine", return_value=machine),
+        patch.object(sysinfo, "_local_ip", AsyncMock(return_value=None)),
+    ):
+        rows = await sysinfo.async_collect(hass, None, lookup_wan=False)
+        disk = next(r for r in rows if r["label"] == "Disk")
+        assert disk["level"] == "warn"  # 85 % used, default amber at 80
+        rows = await sysinfo.async_collect(hass, None, lookup_wan=False, thresholds={"sys_disk_warn": 90, "sys_disk_bad": 95})
+        disk = next(r for r in rows if r["label"] == "Disk")
+        assert disk["level"] == "ok"
+        rows = await sysinfo.async_collect(hass, None, lookup_wan=False, thresholds={"sys_disk_free_min_gb": 20})
+        assert next(r for r in rows if r["label"] == "Disk")["level"] == "bad"
+
+    # The page saves the values.
+    await _setup(hass, scan_enabled=False)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "system"})
+    assert result["type"] is FlowResultType.FORM
+    values = {k: v for k, v in entry.options.items() if k.startswith("sys_") or k in ("report_system_info", "report_wan_ip")}
+    bad = {**values, "sys_ram_warn": 90, "sys_ram_bad": 80}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], bad)
+    assert result["errors"] == {"sys_ram_bad": "red_below_amber"}
+    values.update({"sys_disk_warn": 70, "sys_backup_bad_days": 14})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], values)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "save"})
+    assert entry.options["sys_disk_warn"] == 70 and entry.options["sys_backup_bad_days"] == 14

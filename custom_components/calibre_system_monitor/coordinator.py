@@ -44,6 +44,7 @@ from .const import (
     CONF_REPORT_INCLUDE_UNAVAILABLE,
     CONF_REPORT_SYSTEM_INFO,
     CONF_REPORT_WAN_IP,
+    SYSTEM_THRESHOLDS,
     CONF_REPORT_MIN_GAP,
     CONF_REPORT_NEW_CATEGORIES,
     CONF_REPORT_ON_NEW,
@@ -488,7 +489,8 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             report["startup_note"] = self.startup_note()
             if o[CONF_REPORT_SYSTEM_INFO]:
                 report["system"] = await async_collect_system(
-                    self.hass, self._ha_started, lookup_wan=o[CONF_REPORT_WAN_IP]
+                    self.hass, self._ha_started, lookup_wan=o[CONF_REPORT_WAN_IP],
+                    thresholds={k: o[k] for k in SYSTEM_THRESHOLDS},
                 )
             title = f"[{report['instance']}] {o[CONF_REPORT_TITLE]}"
             if as_needed:
