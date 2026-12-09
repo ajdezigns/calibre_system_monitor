@@ -409,7 +409,12 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             return
         finally:
             self._sending = False
-        self._notified = (self._notified or set()) | mark
+        # Before the first post-startup baseline, a report sent during the grace
+        # period sees only part of the problems: don't let it become the baseline.
+        if self._notified is not None:
+            self._notified |= mark
+        elif self._past_grace(dt_util.utcnow()):
+            self._notified = set(mark)
         if as_needed:
             self._last_sent = dt_util.utcnow()
         self._save()

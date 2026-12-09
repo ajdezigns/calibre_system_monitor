@@ -444,3 +444,18 @@ async def test_send_report_google_mail_gets_html_message(hass: HomeAssistant) ->
     await hass.services.async_call(DOMAIN, "send_report", blocking=True)
     assert calls[0]["message"].startswith("<html>")
     assert "data" not in calls[0]
+
+
+async def test_report_during_grace_is_not_the_baseline(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    calls = _capture_notify(hass)
+    pct = {"device_class": "battery", "unit_of_measurement": "%"}
+    hass.states.async_set("sensor.old_battery", "5", pct)
+    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me", report_daily=False,
+                 report_min_gap_hours=0, unavailable_startup_grace=30)
+    await hass.services.async_call(DOMAIN, "send_report", blocking=True)  # during the grace period
+    assert len(calls) == 1
+    hass.states.async_set("sensor.mid_battery", "4", pct)
+    freezer.tick(timedelta(minutes=31))
+    await hass.services.async_call(DOMAIN, "scan", blocking=True)  # first run after grace: baseline only
+    await hass.async_block_till_done()
+    assert len(calls) == 1
