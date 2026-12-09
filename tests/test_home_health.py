@@ -586,3 +586,20 @@ async def test_battery_threshold_number(hass: HomeAssistant) -> None:
     assert entry.options["battery_threshold"] == 20
     assert float(hass.states.get("number.calibre_monitor_battery_threshold").state) == 20
     assert hass.states.get("sensor.calibre_monitor_low_batteries").state == "2"
+
+
+async def test_report_notes_restart_grace(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    calls = _capture_notify(hass)
+    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me", report_on_new=False,
+                 unavailable_startup_grace=15)
+    await hass.services.async_call(DOMAIN, "send_report", blocking=True)
+    await hass.async_block_till_done()
+    assert "Note: Home Assistant restarted at" in calls[0]["message"]
+    assert "Just restarted." in calls[0]["data"]["html"]
+
+    calls.clear()
+    freezer.tick(timedelta(minutes=16))
+    await hass.services.async_call(DOMAIN, "send_report", blocking=True)
+    await hass.async_block_till_done()
+    assert "restarted" not in calls[0]["message"]
+    assert "Just restarted." not in calls[0]["data"]["html"]

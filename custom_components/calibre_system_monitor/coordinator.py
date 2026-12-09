@@ -354,6 +354,23 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         except NoURLAvailableError:
             return None
 
+    def startup_note(self, now: datetime | None = None) -> str | None:
+        """Say so when a report is made while unavailable checks are paused after a restart."""
+        grace = self.options[CONF_STARTUP_GRACE]
+        if not grace or self._ha_started is None:
+            return None
+        now = now or dt_util.utcnow()
+        resume = self._ha_started + timedelta(minutes=grace)
+        if now >= resume:
+            return None
+        fmt = "%H:%M"
+        return (
+            f"Home Assistant restarted at {dt_util.as_local(self._ha_started).strftime(fmt)}. "
+            f"Offline devices and unavailable entities are not counted until "
+            f"{dt_util.as_local(resume).strftime(fmt)}, while integrations reconnect, "
+            "so this report may show fewer issues than there are."
+        )
+
     def _past_grace(self, now: datetime) -> bool:
         if self._ha_started is None:
             return False
@@ -417,6 +434,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             report = build_report(data)
             report["instance"] = self.instance_name
             report["url"] = self._instance_url()
+            report["startup_note"] = self.startup_note()
             title = f"[{report['instance']}] {o[CONF_REPORT_TITLE]}"
             if as_needed:
                 title = f"{title}: {len(new_labels)} new issue(s)"
@@ -543,6 +561,8 @@ def build_report(data: HealthData) -> dict[str, Any]:
 def report_text(report: dict[str, Any]) -> str:
     """Plain-text rendering of a report (for files and notifications)."""
     lines: list[str] = [f"Calibre Intelligent Living - System Monitor report — {report['total_issues']} issue(s)", ""]
+    if report.get("startup_note"):
+        lines += [f"NOTE: {report['startup_note']}", ""]
 
     def section(title: str, rows: list[str]) -> None:
         lines.append(f"== {title} ({len(rows)}) ==")

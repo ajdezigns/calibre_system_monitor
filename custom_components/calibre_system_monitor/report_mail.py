@@ -52,6 +52,7 @@ _CSS = (
     f"h2{{font-family:{_SERIF};font-weight:700;font-size:15px;letter-spacing:1px;margin:0 0 12px;color:{NAVY};"
     f"border-left:3px solid {GOLD};padding-left:10px}}"
     f".muted{{color:{SLATE};font-size:13px}}"
+    f".note{{background:#FBF4E4;border-left:3px solid {GOLD};color:{NAVY};font-size:13px;padding:10px 12px;margin:10px 0 4px}}"
     f".where{{font-size:14px;margin:0 0 4px;color:{NAVY}}}.where a{{color:{GOLD_DEEP};font-weight:600;text-decoration:none}}"
     "table{border-collapse:collapse;width:100%;font-size:13px}"
     f"th,td{{text-align:left;padding:7px 8px;border-bottom:1px solid {LINE};vertical-align:top}}"
@@ -123,7 +124,8 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
         f'<div class="brand">{brand}</div>'
         f'<div class="card head"><h1>{e(title)}</h1>{where}'
         f'<div class="muted">{report["total_issues"]} issue(s) · {e(_local(report.get("updated")))}</div>'
-        f'<table class="tiles"><tr>{tile_html}</tr></table></div>'
+        + (f'<div class="note"><b>Just restarted.</b> {e(report["startup_note"])}</div>' if report.get("startup_note") else "")
+        + f'<table class="tiles"><tr>{tile_html}</tr></table></div>'
     ]
     if new_items:
         items = "".join(f"<li>{e(i)}</li>" for i in new_items[:50])
@@ -220,6 +222,8 @@ def summary_text(report: dict[str, Any], new_items: list[str] | None = None) -> 
     lines = []
     if report.get("instance"):
         lines.append(f"Home Assistant: {report['instance']}" + (f" ({report['url']})" if report.get("url") else ""))
+    if report.get("startup_note"):
+        lines.append(f"Note: {report['startup_note']}")
     lines += [
         f"{report['total_issues']} issue(s): {c.get('offline_devices', 0)} offline devices, "
         f"{c.get('unavailable', 0)} unavailable entities, {c.get('low_batteries', 0)} low batteries, "

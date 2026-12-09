@@ -84,6 +84,8 @@ Every report names the Home Assistant it came from (subject `[Name] …` and the
 
 The report e-mail uses the Calibre Intelligent Living look (navy header with the logo embedded in the message, Cinzel/Montserrat type, gold accents).
 
+A report sent in the first minutes after a restart (while *Ignore unavailable during startup* is in effect) carries a note saying when Home Assistant restarted and when offline and unavailable counting resumes, since those counts are held back until then.
+
 Until the login and key are filled in, reports go to Home Assistant's notifications with a note saying why.
 
 `calibre_system_monitor.send_report` sends it right away (optionally with another `notify_action`).
