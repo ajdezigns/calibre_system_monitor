@@ -1,0 +1,194 @@
+"""Render the health report as an e-mail (HTML plus plain text) and send it."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from html import escape
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
+
+MAX_ROWS = 300  # per section, keeps the mail a sensible size
+
+_CSS = (
+    "body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1d1d1f;"
+    "background:#f5f5f7;margin:0;padding:24px}"
+    ".card{background:#fff;border-radius:12px;padding:20px 24px;margin:0 auto 16px;max-width:860px}"
+    "h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:0 0 12px}"
+    ".muted{color:#6e6e73;font-size:13px}"
+    "table{border-collapse:collapse;width:100%;font-size:13px}"
+    "th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e5e5ea;vertical-align:top}"
+    "th{color:#6e6e73;font-weight:600}"
+    ".tiles td{border:0;text-align:center;padding:8px}"
+    ".n{font-size:24px;font-weight:700}.bad{color:#d70015}.ok{color:#248a3d}"
+    "code{font-size:12px;color:#3a3a3c}"
+)
+
+
+def _local(iso: str | None) -> str:
+    if not iso:
+        return "-"
+    parsed = dt_util.parse_datetime(iso)
+    if parsed is None:
+        return iso
+    return dt_util.as_local(parsed).strftime("%Y-%m-%d %H:%M")
+
+
+def _table(headers: list[str], rows: list[list[str]], total: int) -> str:
+    head = "".join(f"<th>{escape(h)}</th>" for h in headers)
+    body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>" for row in rows)
+    more = ""
+    if total > len(rows):
+        more = f'<p class="muted">… and {total - len(rows)} more (see the report action for all).</p>'
+    return f"<table><tr>{head}</tr>{body}</table>{more}"
+
+
+def _section(title: str, count: int, inner: str) -> str:
+    if not count:
+        return ""
+    return f'<div class="card"><h2>{escape(title)} ({count})</h2>{inner}</div>'
+
+
+def render_html(report: dict[str, Any], title: str, new_items: list[str] | None = None,
+                include_unavailable: bool = True) -> str:
+    """HTML body of the report e-mail."""
+    e = escape
+    counts = report["counts"]
+    tiles = [
+        ("Offline devices", counts.get("offline_devices", 0)),
+        ("Unavailable entities", counts.get("unavailable", 0)),
+        ("Low batteries", counts.get("low_batteries", 0)),
+        ("Stale devices", counts.get("stale_devices", 0)),
+        ("Missing references", counts.get("missing_entities", 0) + counts.get("missing_actions", 0)),
+    ]
+    tile_html = "".join(
+        f'<td><div class="n {"bad" if n else "ok"}">{n}</div><div class="muted">{e(label)}</div></td>'
+        for label, n in tiles
+    )
+    parts = [
+        f'<div class="card"><h1>{e(title)}</h1>'
+        f'<div class="muted">{report["total_issues"]} issue(s) · {e(_local(report.get("updated")))}</div>'
+        f'<table class="tiles"><tr>{tile_html}</tr></table></div>'
+    ]
+    if new_items:
+        items = "".join(f"<li>{e(i)}</li>" for i in new_items[:50])
+        parts.append(f'<div class="card"><h2>New since the last report ({len(new_items)})</h2><ul>{items}</ul></div>')
+
+    bats = report["low_batteries"]
+    parts.append(_section("Low batteries", len(bats), _table(
+        ["Level", "Device", "Area", "Battery"],
+        [[
+            e(f"{b['level']:.0f}%" if isinstance(b.get("level"), (int, float)) else "LOW"),
+            e(b.get("device") or b.get("name") or b["entity_id"]),
+            e(b.get("area") or "-"),
+            e(b.get("battery_type") or "-"),
+        ] for b in bats[:MAX_ROWS]],
+        len(bats),
+    )))
+
+    offline = report["offline_devices"]
+    parts.append(_section("Offline devices", len(offline), _table(
+        ["Device", "Area", "Integration", "Entities", "Since"],
+        [[
+            e(d.get("device") or "-") + (" <b>⚑ used in config</b>" if d.get("used_in_config") else ""),
+            e(d.get("area") or "-"),
+            e(d.get("integration") or "-"),
+            str(d.get("entities", "")),
+            e(_local(d.get("since"))),
+        ] for d in offline[:MAX_ROWS]],
+        len(offline),
+    )))
+
+    stale = report["stale_devices"]
+    parts.append(_section("Stale devices", len(stale), _table(
+        ["Device", "Area", "Silent for", "Limit"],
+        [[
+            e(s.get("device") or "-"),
+            e(s.get("area") or "-"),
+            e(f"{s.get('hours')} h"),
+            e(f"{s.get('threshold_hours')} h"),
+        ] for s in stale[:MAX_ROWS]],
+        len(stale),
+    )))
+
+    missing = report["missing_entities"]
+    parts.append(_section("Missing entities in config", len(missing), _table(
+        ["Entity", "Status", "Used in"],
+        [[
+            f"<code>{e(m['entity_id'])}</code>",
+            e(m.get("status") or "-"),
+            e(", ".join(m.get("used_in", [])[:5])),
+        ] for m in missing[:MAX_ROWS]],
+        len(missing),
+    )))
+
+    actions = report["missing_actions"]
+    parts.append(_section("Missing actions in config", len(actions), _table(
+        ["Action", "Used in"],
+        [[f"<code>{e(m['action'])}</code>", e(", ".join(m.get("used_in", [])[:5]))] for m in actions[:MAX_ROWS]],
+        len(actions),
+    )))
+
+    unavailable = report["unavailable"]
+    if include_unavailable and unavailable:
+        groups: dict[str, list[dict]] = defaultdict(list)
+        for u in unavailable:
+            groups[u.get("integration") or "-"].append(u)
+        rows = []
+        for integration, items in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+            names = ", ".join(i["entity_id"] for i in items[:8])
+            if len(items) > 8:
+                names += f", … +{len(items) - 8}"
+            rows.append([e(integration), str(len(items)), f"<code>{e(names)}</code>"])
+        parts.append(_section(
+            "Unavailable / unknown entities", len(unavailable),
+            _table(["Integration", "Count", "Entities"], rows, len(rows)),
+        ))
+
+    body = "".join(p for p in parts if p)
+    return f"<html><head><meta charset=\"utf-8\"><style>{_CSS}</style></head><body>{body}</body></html>"
+
+
+def summary_text(report: dict[str, Any], new_items: list[str] | None = None) -> str:
+    """Short plain-text summary (for push notifications and the text part of the mail)."""
+    c = report["counts"]
+    lines = [
+        f"{report['total_issues']} issue(s): {c.get('offline_devices', 0)} offline devices, "
+        f"{c.get('unavailable', 0)} unavailable entities, {c.get('low_batteries', 0)} low batteries, "
+        f"{c.get('stale_devices', 0)} stale devices, "
+        f"{c.get('missing_entities', 0) + c.get('missing_actions', 0)} missing references.",
+    ]
+    if new_items:
+        lines += ["", "New:"] + [f"- {i}" for i in new_items[:20]]
+        if len(new_items) > 20:
+            lines.append(f"- … and {len(new_items) - 20} more")
+    return "\n".join(lines)
+
+
+async def async_send(
+    hass: HomeAssistant,
+    action: str,
+    title: str,
+    report: dict[str, Any],
+    *,
+    full_text: str,
+    html: bool,
+    include_unavailable: bool,
+    new_items: list[str] | None = None,
+) -> None:
+    """Send the report through a notify action (e-mail gets HTML)."""
+    domain, _, service = action.partition(".")
+    if not domain or not service or not hass.services.has_service(domain, service):
+        raise HomeAssistantError(f"Notify action {action} not found")
+
+    data: dict[str, Any] = {"title": title}
+    if domain == "persistent_notification" or service == "persistent_notification":
+        data["message"] = summary_text(report, new_items) + "\n\n" + full_text[:8000]
+    elif html:
+        data["message"] = summary_text(report, new_items) + "\n\n" + full_text
+        data["data"] = {"html": render_html(report, title, new_items, include_unavailable)}
+    else:
+        data["message"] = summary_text(report, new_items)
+    await hass.services.async_call(domain, service, data, blocking=True)

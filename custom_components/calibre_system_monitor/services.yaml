@@ -24,3 +24,9 @@ report:
           min: 200
           max: 20000
           mode: box
+send_report:
+  fields:
+    notify_action:
+      example: notify.email_me
+      selector:
+        text:

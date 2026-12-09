@@ -28,7 +28,8 @@
           "stale": "Stale devices (stopped reporting)",
           "battery": "Low batteries",
           "config_scan": "Configuration scan",
-          "save": "Save and close"
+          "save": "Save and close",
+          "report": "Report e-mail (daily / as needed)"
         }
       },
       "general": {
@@ -63,14 +64,18 @@
           "unavailable_exclude_entities": "Exclude entities (this check only)",
           "unavailable_startup_grace": "Grace period after a restart",
           "unavailable_exclude_integrations": "Ignore integrations (this check only)",
-          "unavailable_ignore_network_clients": "Ignore network clients"
+          "unavailable_ignore_network_clients": "Ignore network clients",
+          "unknown_ignore_domains": "Don't report 'unknown' for these domains",
+          "unknown_ignore_integrations": "Don't report 'unknown' for these integrations"
         },
         "data_description": {
           "include_unknown": "Buttons, scenes, events and similar stateless entities are never reported as unknown.",
           "unavailable_debounce": "Only report entities that stayed unavailable this long, to ignore short blips.",
           "unavailable_startup_grace": "For this long after Home Assistant starts, entities that went down during startup are not reported, while integrations finish connecting.",
           "unavailable_exclude_integrations": "Integrations whose entities are expected to go unavailable, for example music_assistant (players come and go) and battery_notes (follows its device).",
-          "unavailable_ignore_network_clients": "Skip UniFi phones, laptops, Wi-Fi networks and other clients that come and go; UniFi switches, access points and gateways are still checked."
+          "unavailable_ignore_network_clients": "Skip UniFi phones, laptops, Wi-Fi networks and other clients that come and go; UniFi switches, access points and gateways are still checked.",
+          "unknown_ignore_domains": "For example update: firmware entities often stay unknown until a check has run.",
+          "unknown_ignore_integrations": "For example environment_canada: weather values such as humidex or wind chill are unknown when they don't apply. Unavailable is still reported."
         },
         "description": "When every entity of a device is unavailable, the device is listed once under Offline devices instead of listing each of its entities."
       },
@@ -137,6 +142,28 @@
           "optin_dashboard_auto": "A device is included when any of its entities appears on a dashboard. Dashboards are re-read with the configuration scan, or when you press Scan now.",
           "optin_include_entities": "Including an entity also includes its device."
         }
+      },
+      "report": {
+        "title": "Report e-mail",
+        "description": "Sends the report through a notify action. For e-mail, set up an e-mail notifier first (for example the SMTP integration) and pick its notify action here. Until then the report goes to Home Assistant's notifications.",
+        "data": {
+          "report_notify_action": "Send with",
+          "report_title": "Subject",
+          "report_daily": "Send a daily report",
+          "report_time": "Daily report time",
+          "report_skip_if_clean": "Skip the daily report when there are no issues",
+          "report_on_new": "Also send when new issues appear (as needed)",
+          "report_new_categories": "New issues that trigger a report",
+          "report_min_gap_hours": "At most one 'as needed' report every",
+          "report_html": "Formatted (HTML) e-mail",
+          "report_include_unavailable": "Include unavailable entities in the e-mail"
+        },
+        "data_description": {
+          "report_notify_action": "A notify action, for example notify.email_me. E-mail notifiers get the formatted report; others get a short summary.",
+          "report_on_new": "Each new issue is reported once. If it clears and comes back, it is reported again.",
+          "report_min_gap_hours": "New issues found sooner wait and go out together in the next report.",
+          "report_html": "Turn off for push notifications: they then get a short summary."
+        }
       }
     }
   },
@@ -201,6 +228,28 @@
           "name": "Chunk size",
           "description": "Long reports are split into messages of at most this many characters."
         }
+      }
+    },
+    "send_report": {
+      "name": "Send report",
+      "description": "Runs every check and sends the report now, the same way as the daily report.",
+      "fields": {
+        "notify_action": {
+          "name": "Notify action",
+          "description": "Send with this notify action instead of the one in the options."
+        }
+      }
+    }
+  },
+  "selector": {
+    "report_categories": {
+      "options": {
+        "offline_device": "Offline devices",
+        "battery": "Low batteries",
+        "stale": "Stale devices",
+        "missing_entity": "Missing entities in config",
+        "missing_action": "Missing actions in config",
+        "unavailable": "Unavailable entities (noisy)"
       }
     }
   }

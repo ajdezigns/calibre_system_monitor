@@ -17,6 +17,7 @@
   },
   "services": {
     "scan": { "service": "mdi:magnify-scan" },
-    "report": { "service": "mdi:clipboard-text-search-outline" }
+    "report": { "service": "mdi:clipboard-text-search-outline" },
+    "send_report": { "service": "mdi:email-fast-outline" }
   }
 }

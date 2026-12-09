@@ -29,6 +29,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     TextSelector,
     TextSelectorConfig,
+    TimeSelector,
 )
 
 from .const import (
@@ -52,6 +53,16 @@ from .const import (
     CONF_OPTIN_DEVICES,
     CONF_OPTIN_ENTITIES,
     CONF_OPTIN_INTEGRATIONS,
+    CONF_REPORT_ACTION,
+    CONF_REPORT_DAILY,
+    CONF_REPORT_HTML,
+    CONF_REPORT_INCLUDE_UNAVAILABLE,
+    CONF_REPORT_MIN_GAP,
+    CONF_REPORT_NEW_CATEGORIES,
+    CONF_REPORT_ON_NEW,
+    CONF_REPORT_SKIP_CLEAN,
+    CONF_REPORT_TIME,
+    CONF_REPORT_TITLE,
     CONF_SCAN_DASHBOARDS,
     CONF_SCAN_ENABLED,
     CONF_SCAN_IGNORED_FILES,
@@ -68,10 +79,13 @@ from .const import (
     CONF_UNAVAILABLE_ENABLED,
     CONF_UNAVAILABLE_EXCLUDE_ENTITIES,
     CONF_UNAVAILABLE_EXCLUDE_INTEGRATIONS,
+    CONF_UNKNOWN_IGNORE_DOMAINS,
+    CONF_UNKNOWN_IGNORE_INTEGRATIONS,
     CONF_UPDATE_INTERVAL,
     DEFAULT_OPTIONS,
     DOMAIN,
     NAME,
+    REPORT_CATEGORIES,
     TIER_COUNT,
 )
 
@@ -145,7 +159,7 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
         return self.async_show_menu(
             step_id="init",
-            menu_options=["general", "optin", "unavailable", "stale", "battery", "config_scan", "save"],
+            menu_options=["general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "save"],
         )
 
     async def async_step_save(self, user_input=None) -> ConfigFlowResult:
@@ -213,6 +227,8 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                 vol.Optional(CONF_UNAVAILABLE_EXCLUDE_ENTITIES): _ENTITIES,
                 vol.Optional(CONF_UNAVAILABLE_EXCLUDE_INTEGRATIONS): _multi_select(integrations),
                 vol.Required(CONF_IGNORE_NETWORK_CLIENTS): _BOOL,
+                vol.Optional(CONF_UNKNOWN_IGNORE_DOMAINS): _multi_select(domains),
+                vol.Optional(CONF_UNKNOWN_IGNORE_INTEGRATIONS): _multi_select(integrations),
             },
             user_input,
         )
@@ -251,6 +267,32 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                 vol.Required(CONF_SCAN_DASHBOARDS): _BOOL,
                 vol.Required(CONF_SCAN_SKIP_DISABLED_AUTOMATIONS): _BOOL,
                 vol.Optional(CONF_SCAN_IGNORED_FILES): _TEXTS,
+            },
+            user_input,
+        )
+
+    async def async_step_report(self, user_input=None) -> ConfigFlowResult:
+        notify = [f"notify.{svc}" for svc in self.hass.services.async_services_for_domain("notify")]
+        notify.append("persistent_notification.create")
+        return await self._page(
+            "report",
+            {
+                vol.Required(CONF_REPORT_ACTION): SelectSelector(
+                    SelectSelectorConfig(options=sorted(set(notify)), custom_value=True)
+                ),
+                vol.Required(CONF_REPORT_TITLE): TextSelector(),
+                vol.Required(CONF_REPORT_DAILY): _BOOL,
+                vol.Required(CONF_REPORT_TIME): TimeSelector(),
+                vol.Required(CONF_REPORT_SKIP_CLEAN): _BOOL,
+                vol.Required(CONF_REPORT_ON_NEW): _BOOL,
+                vol.Optional(CONF_REPORT_NEW_CATEGORIES): SelectSelector(
+                    SelectSelectorConfig(
+                        options=list(REPORT_CATEGORIES), multiple=True, translation_key="report_categories"
+                    )
+                ),
+                vol.Required(CONF_REPORT_MIN_GAP): _num(0, 168, 0.5, "h"),
+                vol.Required(CONF_REPORT_HTML): _BOOL,
+                vol.Required(CONF_REPORT_INCLUDE_UNAVAILABLE): _BOOL,
             },
             user_input,
         )

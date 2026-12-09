@@ -19,7 +19,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN, SERVICE_REPORT, SERVICE_SCAN
+from .const import DOMAIN, SERVICE_REPORT, SERVICE_SCAN, SERVICE_SEND_REPORT
 from .coordinator import SystemMonitorCoordinator, build_report, report_text
 
 _LOGGER = logging.getLogger(__name__)
@@ -96,7 +96,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             return report
         return None
 
+    async def _send_report(call: ServiceCall) -> None:
+        await _coordinator(hass).async_send_report(action=call.data.get(ATTR_NOTIFY_ACTION))
+
     hass.services.async_register(DOMAIN, SERVICE_SCAN, _scan)
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SEND_REPORT,
+        _send_report,
+        schema=vol.Schema({vol.Optional(ATTR_NOTIFY_ACTION): cv.string}),
+    )
     hass.services.async_register(
         DOMAIN,
         SERVICE_REPORT,
@@ -110,6 +119,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: SystemMonitorConfigEntry) -> bool:
     """Set up Calibre Intelligent Living - System Monitor from a config entry."""
     coordinator = SystemMonitorCoordinator(hass, entry)
+    await coordinator.async_load()
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

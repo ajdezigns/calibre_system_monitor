@@ -58,6 +58,8 @@ from .const import (
     CONF_UNAVAILABLE_DEBOUNCE,
     CONF_UNAVAILABLE_EXCLUDE_ENTITIES,
     CONF_UNAVAILABLE_EXCLUDE_INTEGRATIONS,
+    CONF_UNKNOWN_IGNORE_DOMAINS,
+    CONF_UNKNOWN_IGNORE_INTEGRATIONS,
     DOMAIN,
     MAX_FOLDED_ENTITIES,
     NETWORK_CLIENT_MODELS,
@@ -251,6 +253,8 @@ def check_unavailable(ctx: Context) -> tuple[list[dict], list[dict]]:
     extra_excl = set(o.get(CONF_UNAVAILABLE_EXCLUDE_ENTITIES, []))
     excl_integrations = set(o.get(CONF_UNAVAILABLE_EXCLUDE_INTEGRATIONS, []))
     ignore_clients = o.get(CONF_IGNORE_NETWORK_CLIENTS, True)
+    unknown_skip_domains = set(o.get(CONF_UNKNOWN_IGNORE_DOMAINS, []))
+    unknown_skip_integrations = set(o.get(CONF_UNKNOWN_IGNORE_INTEGRATIONS, []))
     # Right after a restart many integrations are still connecting: until the
     # grace period ends, ignore entities that went down after startup began.
     grace_from: datetime | None = None
@@ -265,7 +269,12 @@ def check_unavailable(ctx: Context) -> tuple[list[dict], list[dict]]:
             continue
         if state.state == STATE_UNAVAILABLE:
             pass
-        elif state.state == STATE_UNKNOWN and include_unknown and state.domain not in STATELESS_DOMAINS:
+        elif (
+            state.state == STATE_UNKNOWN
+            and include_unknown
+            and state.domain not in STATELESS_DOMAINS
+            and state.domain not in unknown_skip_domains
+        ):
             pass
         else:
             continue
@@ -275,6 +284,12 @@ def check_unavailable(ctx: Context) -> tuple[list[dict], list[dict]]:
             continue
         entry = ctx.entry(state.entity_id)
         if entry and not include_diag and entry.entity_category == EntityCategory.DIAGNOSTIC:
+            continue
+        if (
+            state.state == STATE_UNKNOWN
+            and entry is not None
+            and entry.platform in unknown_skip_integrations
+        ):
             continue
         device = ctx.device(entry.device_id if entry else None)
         if excl_integrations and (

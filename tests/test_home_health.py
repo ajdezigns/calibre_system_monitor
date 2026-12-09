@@ -362,3 +362,71 @@ async def test_offline_device_folding_and_unavailable_exclusions(hass: HomeAssis
         "sensor.flex_cpu", "sensor.plug_power", "sensor.plug_battery_plus", "media_player.web_player",
         "device_tracker.phone", "switch.phone_block", "switch.iot", "button.flex_laptop_reconnect",
     }
+
+
+async def test_unknown_filters(hass: HomeAssistant) -> None:
+    ce, dev = _device(hass, "zha_fake", "fw", "Bulb")
+    _entity(hass, ce, dev, "update", "zha_fake", "fw1", "bulb_firmware", "unknown")
+    _entity(hass, ce, dev, "light", "zha_fake", "l1", "bulb", "on")
+    _, city = _device(hass, "zha_fake", "city", "Barrie")
+    _entity(hass, ce, city, "sensor", "environment_canada", "ec1", "barrie_humidex", "unknown")
+    _entity(hass, ce, city, "sensor", "environment_canada", "ec2", "barrie_temp", "unavailable")
+    hass.states.async_set("sensor.other_unknown", "unknown")
+
+    await _setup(hass, scan_enabled=False)
+    unavail = hass.states.get("sensor.calibre_monitor_unavailable_entities").attributes["entities"]
+    assert {e["entity_id"] for e in unavail} == {"sensor.barrie_temp", "sensor.other_unknown"}
+
+
+def _capture_notify(hass: HomeAssistant) -> list[dict]:
+    calls: list[dict] = []
+
+    async def _handler(call) -> None:
+        calls.append(dict(call.data))
+
+    hass.services.async_register("notify", "email_me", _handler)
+    return calls
+
+
+async def test_send_report_action_html(hass: HomeAssistant) -> None:
+    calls = _capture_notify(hass)
+    hass.states.async_set("sensor.lock_battery", "5", {"device_class": "battery", "unit_of_measurement": "%"})
+    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me", report_on_new=False)
+    await hass.services.async_call(DOMAIN, "send_report", blocking=True)
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+    assert calls[0]["title"].startswith("Calibre Intelligent Living")
+    assert "1 low batteries" in calls[0]["message"]
+    html = calls[0]["data"]["html"]
+    assert "<h2>Low batteries (1)</h2>" in html and "5%" in html
+
+    # A push notifier gets only the summary.
+    calls.clear()
+    hass.services.async_register("notify", "phone", lambda call: calls.append(dict(call.data)))
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "report_html": False})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.services.async_call(DOMAIN, "send_report", {"notify_action": "notify.phone"}, blocking=True)
+    await hass.async_block_till_done()
+    assert len(calls) == 1 and "data" not in calls[0]
+
+
+async def test_report_as_needed(hass: HomeAssistant) -> None:
+    calls = _capture_notify(hass)
+    pct = {"device_class": "battery", "unit_of_measurement": "%"}
+    hass.states.async_set("sensor.old_battery", "5", pct)
+    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me",
+                 report_daily=False, report_min_gap_hours=0)
+    assert calls == []  # what already exists is the baseline, not news
+
+    hass.states.async_set("sensor.new_battery", "3", pct)
+    await hass.services.async_call(DOMAIN, "scan", blocking=True)
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+    assert "1 new issue" in calls[0]["title"]
+    assert "- Low battery: new battery 3%" in calls[0]["message"]
+
+    # Nothing new: no second mail.
+    await hass.services.async_call(DOMAIN, "scan", blocking=True)
+    await hass.async_block_till_done()
+    assert len(calls) == 1

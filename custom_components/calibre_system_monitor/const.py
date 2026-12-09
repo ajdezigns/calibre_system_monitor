@@ -11,6 +11,7 @@ EVENT_NEW_ISSUE: Final = f"{DOMAIN}_new_issue"
 
 SERVICE_SCAN: Final = "scan"
 SERVICE_REPORT: Final = "report"
+SERVICE_SEND_REPORT: Final = "send_report"
 
 # Categories of issues
 CAT_UNAVAILABLE: Final = "unavailable"
@@ -53,6 +54,8 @@ NETWORK_INTEGRATIONS: Final = frozenset({"unifi", "unifi_insights"})
 NETWORK_CLIENT_MODELS: Final = frozenset({"UniFi WLAN", "Network Client"})
 NETWORK_CLIENT_SUFFIXES: Final = ("_reconnect", "_allow")
 MAX_FOLDED_ENTITIES: Final = 20
+CONF_UNKNOWN_IGNORE_DOMAINS: Final = "unknown_ignore_domains"
+CONF_UNKNOWN_IGNORE_INTEGRATIONS: Final = "unknown_ignore_integrations"
 
 # ---- Stale (frozen) device check ----
 CONF_STALE_ENABLED: Final = "stale_enabled"
@@ -85,6 +88,21 @@ DEFAULT_SCAN_IGNORED_FILES: Final = [
     "custom_components/*",
     "www/*",
 ]
+
+# ---- Scheduled report ----
+CONF_REPORT_ACTION: Final = "report_notify_action"
+CONF_REPORT_TITLE: Final = "report_title"
+CONF_REPORT_DAILY: Final = "report_daily"
+CONF_REPORT_TIME: Final = "report_time"
+CONF_REPORT_SKIP_CLEAN: Final = "report_skip_if_clean"
+CONF_REPORT_ON_NEW: Final = "report_on_new"
+CONF_REPORT_NEW_CATEGORIES: Final = "report_new_categories"
+CONF_REPORT_MIN_GAP: Final = "report_min_gap_hours"
+CONF_REPORT_HTML: Final = "report_html"
+CONF_REPORT_INCLUDE_UNAVAILABLE: Final = "report_include_unavailable"
+REPORT_CATEGORIES: Final = (
+    "offline_device", "battery", "stale", "missing_entity", "missing_action", "unavailable",
+)
 
 # Domains whose "unknown" state is normal (they are stateless until used).
 STATELESS_DOMAINS: Final = frozenset(
@@ -129,6 +147,8 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_STARTUP_GRACE: 15,
     CONF_UNAVAILABLE_EXCLUDE_INTEGRATIONS: ["music_assistant", "battery_notes"],
     CONF_IGNORE_NETWORK_CLIENTS: True,
+    CONF_UNKNOWN_IGNORE_DOMAINS: ["update"],
+    CONF_UNKNOWN_IGNORE_INTEGRATIONS: ["environment_canada"],
     # stale
     CONF_STALE_ENABLED: True,
     CONF_STALE_BATTERY_HOURS: 48,
@@ -148,6 +168,17 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_SCAN_DASHBOARDS: True,
     CONF_SCAN_IGNORED_FILES: DEFAULT_SCAN_IGNORED_FILES,
     CONF_SCAN_SKIP_DISABLED_AUTOMATIONS: True,
+    # scheduled report
+    CONF_REPORT_ACTION: "notify.persistent_notification",
+    CONF_REPORT_TITLE: NAME + " report",
+    CONF_REPORT_DAILY: True,
+    CONF_REPORT_TIME: "08:00:00",
+    CONF_REPORT_SKIP_CLEAN: True,
+    CONF_REPORT_ON_NEW: True,
+    CONF_REPORT_NEW_CATEGORIES: ["offline_device", "battery", "stale", "missing_entity", "missing_action"],
+    CONF_REPORT_MIN_GAP: 6,
+    CONF_REPORT_HTML: True,
+    CONF_REPORT_INCLUDE_UNAVAILABLE: True,
 }
 
 # Max list items kept in a sensor's attributes (the full list is in the report).

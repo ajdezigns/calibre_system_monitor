@@ -13,8 +13,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
@@ -30,6 +31,16 @@ from .const import (
     CONF_BATTERY_ENABLED,
     CONF_OPTIN_DASHBOARDS,
     CONF_OPTIN_INTEGRATIONS,
+    CONF_REPORT_ACTION,
+    CONF_REPORT_DAILY,
+    CONF_REPORT_HTML,
+    CONF_REPORT_INCLUDE_UNAVAILABLE,
+    CONF_REPORT_MIN_GAP,
+    CONF_REPORT_NEW_CATEGORIES,
+    CONF_REPORT_ON_NEW,
+    CONF_REPORT_SKIP_CLEAN,
+    CONF_REPORT_TIME,
+    CONF_REPORT_TITLE,
     CONF_SCAN_DASHBOARDS,
     CONF_SCAN_ENABLED,
     CONF_SCAN_IGNORED_FILES,
@@ -37,12 +48,14 @@ from .const import (
     CONF_SCAN_SKIP_DISABLED_AUTOMATIONS,
     CONF_STALE_ENABLED,
     CONF_STARTUP_DELAY,
+    CONF_STARTUP_GRACE,
     CONF_UNAVAILABLE_ENABLED,
     CONF_UPDATE_INTERVAL,
     DEFAULT_OPTIONS,
     DOMAIN,
     EVENT_NEW_ISSUE,
 )
+from .report_mail import async_send
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -112,6 +125,26 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         self._dashboard_entities: frozenset[str] = frozenset()
         self._last_dashboard_scan: datetime | None = None
         self._previous_keys: set[tuple[str, str]] | None = None
+        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.notified")
+        self._notified: set[str] | None = None  # issue keys already reported
+        self._last_sent: datetime | None = None  # last "as needed" report
+        self._sending = False
+
+    async def async_load(self) -> None:
+        """Restore which issues were already reported."""
+        stored = await self._store.async_load()
+        if stored:
+            self._notified = set(stored.get("notified", []))
+            self._last_sent = dt_util.parse_datetime(stored["last_sent"]) if stored.get("last_sent") else None
+
+    def _save(self) -> None:
+        self._store.async_delay_save(
+            lambda: {
+                "notified": sorted(self._notified or []),
+                "last_sent": self._last_sent.isoformat() if self._last_sent else None,
+            },
+            5,
+        )
 
     # ---- startup ---------------------------------------------------------
     @callback
@@ -134,6 +167,16 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
                 _go()
 
         self.config_entry.async_on_unload(async_at_started(self.hass, _started))
+
+        if self.options[CONF_REPORT_DAILY]:
+            hour, minute, second = (int(x) for x in (str(self.options[CONF_REPORT_TIME]) + ":0:0").split(":")[:3])
+
+            async def _daily(_now: datetime) -> None:
+                await self.async_send_report(scheduled=True)
+
+            self.config_entry.async_on_unload(
+                async_track_time_change(self.hass, _daily, hour=hour, minute=minute, second=second)
+            )
 
     async def async_request_scan(self) -> None:
         """Run everything now, including the config scan."""
@@ -177,6 +220,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             self._evaluate_scan(ctx, data)
 
         self._fire_new_issue_events(data)
+        self._check_new_for_report(data, now)
         elapsed = time.monotonic() - started
         if elapsed > 1:
             _LOGGER.warning(
@@ -290,22 +334,89 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         for item in data.offline_devices:
             item["used_in_config"] = any(e in referenced for e in item["entity_ids"])
 
+    # ---- scheduled / as-needed report --------------------------------------
+    def _past_grace(self, now: datetime) -> bool:
+        if self._ha_started is None:
+            return False
+        return now >= self._ha_started + timedelta(minutes=self.options[CONF_STARTUP_GRACE])
+
+    @callback
+    def _check_new_for_report(self, data: HealthData, now: datetime) -> None:
+        """Send a report when new issues appear ("as needed")."""
+        o = self.options
+        if not o[CONF_REPORT_ON_NEW] or not self._past_grace(now):
+            return
+        cats = set(o[CONF_REPORT_NEW_CATEGORIES])
+        items = {f"{c}:{i}": (c, v) for (c, i), v in issue_items(data).items() if c in cats}
+        current = set(items)
+        if self._notified is None:  # first run ever: remember what exists, send nothing
+            self._notified = current
+            self._save()
+            return
+        resolved = self._notified - current
+        if resolved:
+            self._notified -= resolved  # if it comes back, it is new again
+            self._save()
+        new = sorted(current - self._notified)
+        if not new or self._sending:
+            return
+        gap = timedelta(hours=o[CONF_REPORT_MIN_GAP])
+        if self._last_sent is not None and now - self._last_sent < gap:
+            return  # stays pending until the gap has passed
+        labels = [issue_label(*items[k]) for k in new]
+        self.hass.async_create_task(self._send(data, labels, mark=set(new), as_needed=True))
+
+    async def async_send_report(self, scheduled: bool = False, action: str | None = None) -> bool:
+        """Run the checks and send the full report now. Returns False if skipped."""
+        self._sending = True  # no "as needed" mail while this one is prepared
+        try:
+            await self.async_request_scan()
+        finally:
+            self._sending = False
+        data = self.data
+        if scheduled and self.options[CONF_REPORT_SKIP_CLEAN] and data.total == 0:
+            return False
+        cats = set(self.options[CONF_REPORT_NEW_CATEGORIES])
+        keys = {f"{c}:{i}" for (c, i) in issue_items(data) if c in cats}
+        new = sorted(keys - (self._notified or set())) if self._notified is not None else []
+        items = issue_items(data)
+        labels = [issue_label(c, items[(c, i)]) for c, i in (k.split(":", 1) for k in new) if (c, i) in items]
+        await self._send(data, labels, mark=keys, as_needed=False, action=action)
+        return True
+
+    async def _send(
+        self, data: HealthData, new_labels: list[str], mark: set[str], as_needed: bool, action: str | None = None
+    ) -> None:
+        o = self.options
+        self._sending = True
+        try:
+            report = build_report(data)
+            title = o[CONF_REPORT_TITLE]
+            if as_needed:
+                title = f"{title}: {len(new_labels)} new issue(s)"
+            await async_send(
+                self.hass,
+                action or o[CONF_REPORT_ACTION],
+                title,
+                report,
+                full_text=report_text(report),
+                html=o[CONF_REPORT_HTML],
+                include_unavailable=o[CONF_REPORT_INCLUDE_UNAVAILABLE],
+                new_items=new_labels,
+            )
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Could not send the System Monitor report")
+            return
+        finally:
+            self._sending = False
+        self._notified = (self._notified or set()) | mark
+        if as_needed:
+            self._last_sent = dt_util.utcnow()
+        self._save()
+
     # ---- events ----------------------------------------------------------
     def _fire_new_issue_events(self, data: HealthData) -> None:
-        items: dict[tuple[str, str], dict] = {}
-        for i in data.unavailable:
-            items[(CAT_UNAVAILABLE, i["entity_id"])] = i
-        for i in data.offline_devices:
-            items[(CAT_OFFLINE_DEVICE, i["device_id"])] = i
-        for i in data.stale:
-            items[(CAT_STALE, i["device_id"])] = i
-        for i in data.batteries:
-            items[(CAT_BATTERY, i["entity_id"])] = i
-        for i in data.missing_entities:
-            items[(CAT_MISSING_ENTITY, i["entity_id"])] = i
-        for i in data.missing_actions:
-            items[(CAT_MISSING_ACTION, i["action"])] = i
-
+        items = issue_items(data)
         keys = set(items)
         if self._previous_keys is not None:  # no flood on the first run
             for key in keys - self._previous_keys:
@@ -313,6 +424,41 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
                     EVENT_NEW_ISSUE, {"category": key[0], "id": key[1], **items[key]}
                 )
         self._previous_keys = keys
+
+
+def issue_items(data: HealthData) -> dict[tuple[str, str], dict]:
+    """Every current issue, keyed by (category, id)."""
+    items: dict[tuple[str, str], dict] = {}
+    for i in data.unavailable:
+        items[(CAT_UNAVAILABLE, i["entity_id"])] = i
+    for i in data.offline_devices:
+        items[(CAT_OFFLINE_DEVICE, i["device_id"])] = i
+    for i in data.stale:
+        items[(CAT_STALE, i["device_id"])] = i
+    for i in data.batteries:
+        items[(CAT_BATTERY, i["entity_id"])] = i
+    for i in data.missing_entities:
+        items[(CAT_MISSING_ENTITY, i["entity_id"])] = i
+    for i in data.missing_actions:
+        items[(CAT_MISSING_ACTION, i["action"])] = i
+    return items
+
+
+def issue_label(cat: str, item: dict) -> str:
+    """One readable line for an issue."""
+    if cat == CAT_OFFLINE_DEVICE:
+        return f"Offline: {item.get('device')} ({item.get('integration')}, {item.get('area') or 'no area'})"
+    if cat == CAT_BATTERY:
+        level = item.get("level")
+        lvl = f"{level:.0f}%" if isinstance(level, (int, float)) else "LOW"
+        return f"Low battery: {item.get('device') or item.get('name')} {lvl}"
+    if cat == CAT_STALE:
+        return f"Stale: {item.get('device')} (silent {item.get('hours')} h)"
+    if cat == CAT_MISSING_ENTITY:
+        return f"Missing entity: {item['entity_id']} ({', '.join(item.get('used_in', [])[:2])})"
+    if cat == CAT_MISSING_ACTION:
+        return f"Missing action: {item['action']}"
+    return f"Unavailable: {item.get('entity_id')}"
 
 
 def build_report(data: HealthData) -> dict[str, Any]:
