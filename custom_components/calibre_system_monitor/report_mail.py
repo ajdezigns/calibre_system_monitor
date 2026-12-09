@@ -8,7 +8,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.util import dt as dt_util
+from homeassistant.util import dt as dt_util, slugify
 
 MAX_ROWS = 300  # per section, keeps the mail a sensible size
 
@@ -184,9 +184,14 @@ async def async_send(
         raise HomeAssistantError(f"Notify action {action} not found")
 
     data: dict[str, Any] = {"title": title}
+    gmail = domain == "notify" and any(
+        slugify(e.title) == service for e in hass.config_entries.async_entries("google_mail")
+    )
     if domain == "persistent_notification" or service == "persistent_notification":
         data["message"] = summary_text(report, new_items) + "\n\n" + full_text[:8000]
-    elif html:
+    elif html and gmail:  # Google Mail sends the message itself as HTML
+        data["message"] = render_html(report, title, new_items, include_unavailable)
+    elif html:  # SMTP and similar: HTML part in data.html, text as the fallback
         data["message"] = summary_text(report, new_items) + "\n\n" + full_text
         data["data"] = {"html": render_html(report, title, new_items, include_unavailable)}
     else:

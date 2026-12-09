@@ -430,3 +430,17 @@ async def test_report_as_needed(hass: HomeAssistant) -> None:
     await hass.services.async_call(DOMAIN, "scan", blocking=True)
     await hass.async_block_till_done()
     assert len(calls) == 1
+
+
+async def test_send_report_google_mail_gets_html_message(hass: HomeAssistant) -> None:
+    calls: list[dict] = []
+    MockConfigEntry(domain="google_mail", title="me@example.com").add_to_hass(hass)
+
+    async def _handler(call) -> None:
+        calls.append(dict(call.data))
+
+    hass.services.async_register("notify", "me_example_com", _handler)
+    await _setup(hass, scan_enabled=False, report_notify_action="notify.me_example_com", report_on_new=False)
+    await hass.services.async_call(DOMAIN, "send_report", blocking=True)
+    assert calls[0]["message"].startswith("<html>")
+    assert "data" not in calls[0]

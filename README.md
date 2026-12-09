@@ -56,7 +56,7 @@ Attribute lists hold at most 100 items and are not stored in the recorder databa
 
 Under **Configure → Report e-mail**:
 
-- **Send with**: any notify action. For e-mail, add an e-mail notifier first (for example the SMTP integration, which creates `notify.<name>`), then pick it here. Until then the report goes to Home Assistant's notifications.
+- **Send with**: any notify action. For e-mail, add an e-mail notifier first, then pick its `notify.<name>` action here. Google Mail (Settings → Devices & services → Add integration → Google Mail) and SMTP both work; the right HTML format is chosen automatically. Until then the report goes to Home Assistant's notifications.
 - **Daily report** at a set time, skipped when there are no issues (optional).
 - **As needed**: a report is sent when new issues appear (offline devices, low batteries, stale devices and missing references by default). Each issue is reported once, and again only if it clears and comes back. New issues found within the minimum gap (default 6 h) wait and go out together.
 - E-mail notifiers get a formatted HTML report with a plain-text copy; turn **Formatted (HTML) e-mail** off for push notifications, which then get a short summary.
