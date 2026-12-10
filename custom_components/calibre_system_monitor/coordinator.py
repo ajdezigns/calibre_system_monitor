@@ -576,6 +576,18 @@ def issue_items(data: HealthData) -> dict[tuple[str, str], dict]:
     return items
 
 
+def battery_kind(item: dict[str, Any]) -> str:
+    """e.g. "2× AAA"; says which part is unknown when Battery Notes does not have it."""
+    btype, qty = item.get("battery_type"), item.get("battery_quantity")
+    if btype and qty:
+        return f"{qty}× {btype}"
+    if btype:
+        return f"{btype}, quantity unknown"
+    if qty:
+        return f"{qty}× battery type unknown"
+    return "battery type and quantity unknown"
+
+
 def issue_label(cat: str, item: dict) -> str:
     """One readable line for an issue."""
     if cat == CAT_OFFLINE_DEVICE:
@@ -583,10 +595,7 @@ def issue_label(cat: str, item: dict) -> str:
     if cat == CAT_BATTERY:
         level = item.get("level")
         lvl = f"{level:.0f}%" if isinstance(level, (int, float)) else "LOW"
-        kind = ""
-        if item.get("battery_type"):
-            kind = f" ({item['battery_quantity']}× {item['battery_type']})" if item.get("battery_quantity") else f" ({item['battery_type']})"
-        return f"Low battery: {item.get('device') or item.get('name')} {lvl}{kind}"
+        return f"Low battery: {item.get('device') or item.get('name')} {lvl} ({battery_kind(item)})"
     if cat == CAT_STALE:
         return f"Stale: {item.get('device')} (silent {item.get('hours')} h)"
     if cat == CAT_MISSING_ENTITY:
@@ -638,8 +647,7 @@ def report_text(report: dict[str, Any]) -> str:
         [
             f"{b['level'] if b['level'] is not None else 'LOW'}{'%' if b['level'] is not None else ''}"
             f"  {b['name']}  [{b.get('area') or '-'}]"
-            + (f"  ({b['battery_quantity']}× {b['battery_type']})" if b.get("battery_quantity") and b.get("battery_type")
-               else f"  ({b['battery_type']})" if b.get("battery_type") else "")
+            + f"  ({battery_kind(b)})"
             for b in report["low_batteries"]
         ],
     )

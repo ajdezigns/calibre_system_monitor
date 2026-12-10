@@ -163,8 +163,8 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
             e(f"{b['level']:.0f}%" if isinstance(b.get("level"), (int, float)) else "LOW"),
             e(b.get("device") or b.get("name") or b["entity_id"]),
             e(b.get("area") or "-"),
-            e(b.get("battery_type") or "-"),
-            e(str(b["battery_quantity"])) if b.get("battery_quantity") else "-",
+            e(b.get("battery_type") or "Unknown"),
+            e(str(b["battery_quantity"])) if b.get("battery_quantity") else "Unknown",
         ] for b in bats[:MAX_ROWS]],
         len(bats),
     )))

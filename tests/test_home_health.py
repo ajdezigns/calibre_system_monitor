@@ -774,3 +774,47 @@ async def test_report_repairs_section(hass: HomeAssistant) -> None:
     assert html.index("<h2>Repairs (1)</h2>") < html.index("<h2>System</h2>")
     assert "== Repairs (1) ==" in calls[0]["message"]
     assert "Repairs:" not in html.split("<h2>System</h2>")[1]
+
+
+async def test_battery_type_and_quantity_unknowns(hass: HomeAssistant) -> None:
+    from custom_components.calibre_system_monitor.coordinator import battery_kind
+    from custom_components.calibre_system_monitor.report_mail import render_html
+
+    pct = {"device_class": "battery", "unit_of_measurement": "%"}
+    ce, a = _device(hass, "zha_fake", "a", "Both known")
+    _entity(hass, ce, a, "sensor", "zha_fake", "a1", "a_battery", "5", pct)
+    _entity(hass, ce, a, "sensor", "battery_notes", "a2", "a_type", "2× AAA", {"battery_type": "AAA", "battery_quantity": 2})
+    _, b = _device(hass, "zha_fake", "b", "No quantity")
+    _entity(hass, ce, b, "sensor", "zha_fake", "b1", "b_battery", "5", pct)
+    _entity(hass, ce, b, "sensor", "battery_notes", "b2", "b_type", "CR2032", {"battery_type": "CR2032"})
+    _, c = _device(hass, "zha_fake", "c", "No Battery Notes")
+    _entity(hass, ce, c, "sensor", "zha_fake", "c1", "c_battery", "5", pct)
+    _, d = _device(hass, "zha_fake", "d", "Split across entities")
+    _entity(hass, ce, d, "sensor", "zha_fake", "d1", "d_battery", "5", pct)
+    _entity(hass, ce, d, "sensor", "battery_notes", "d2", "d_type", "AA", {"battery_type": "AA"})
+    _entity(hass, ce, d, "binary_sensor", "battery_notes", "d3", "d_low", "off", {"battery_type": "AA", "battery_quantity": 4})
+    _, f = _device(hass, "zha_fake", "f", "Unknown type")
+    _entity(hass, ce, f, "sensor", "zha_fake", "f1", "f_battery", "5", pct)
+    _entity(hass, ce, f, "sensor", "battery_notes", "f2", "f_type", "unknown", {"battery_type": "Unknown", "battery_quantity": 3})
+
+    await _setup(hass, scan_enabled=False, unavailable_enabled=False, stale_enabled=False)
+    batt = {b["device"]: b for b in hass.states.get("sensor.calibre_monitor_low_batteries").attributes["batteries"]}
+    got = {name: (i.get("battery_type"), i.get("battery_quantity")) for name, i in batt.items()}
+    assert got == {
+        "Both known": ("AAA", 2),
+        "No quantity": ("CR2032", None),  # never assumed to be 1
+        "No Battery Notes": (None, None),
+        "Split across entities": ("AA", 4),
+        "Unknown type": (None, 3),
+    }
+    assert battery_kind(batt["Both known"]) == "2× AAA"
+    assert battery_kind(batt["No quantity"]) == "CR2032, quantity unknown"
+    assert battery_kind(batt["No Battery Notes"]) == "battery type and quantity unknown"
+    assert battery_kind(batt["Unknown type"]) == "3× battery type unknown"
+
+    report = {"instance": "x", "url": None, "counts": {}, "total_issues": 1, "low_batteries": list(batt.values()),
+              "missing_actions": [], "missing_entities": [], "offline_devices": [], "stale_devices": [], "unavailable": []}
+    html = render_html(report, "t")
+    assert "<td>CR2032</td><td>Unknown</td>" in html
+    assert "<td>Unknown</td><td>Unknown</td>" in html
+    assert "<td>AA</td><td>4</td>" in html

@@ -469,10 +469,34 @@ def check_stale(ctx: Context) -> list[dict]:
 # ---------------------------------------------------------------------------
 # Low batteries
 # ---------------------------------------------------------------------------
-def _battery_type(ctx: Context, device: dr.DeviceEntry | None) -> tuple[str, int | None] | None:
-    """(battery type, quantity) from the Battery Notes integration, if present."""
+def _battery_type(ctx: Context, device: dr.DeviceEntry | None) -> tuple[str | None, int | None]:
+    """(battery type, quantity) from the Battery Notes integration; None where it is not known.
+
+    Battery Notes puts battery_type and battery_quantity on several of a device's
+    entities; take each from whichever entity has it, and never guess a quantity.
+    """
+    btype: str | None = None
+    qty: int | None = None
     if device is None:
-        return None
+        return None, None
+    for e in er.async_entries_for_device(ctx.ent_reg, device.id):
+        if e.platform != "battery_notes":
+            continue
+        s = ctx.hass.states.get(e.entity_id)
+        if s is None:
+            continue
+        if btype is None and (bt := s.attributes.get("battery_type")) and str(bt).strip().lower() not in ("unknown", "none"):
+            btype = str(bt).strip()
+        if qty is None and s.attributes.get("battery_quantity") not in (None, ""):
+            try:
+                value = int(float(s.attributes["battery_quantity"]))
+            except (TypeError, ValueError):
+                value = 0
+            if value > 0:
+                qty = value
+        if btype is not None and qty is not None:
+            break
+    return btype, qty
     for e in er.async_entries_for_device(ctx.ent_reg, device.id):
         if e.platform == "battery_notes":
             s = ctx.hass.states.get(e.entity_id)
@@ -548,8 +572,7 @@ def check_battery(ctx: Context) -> list[dict]:
         item["level"] = level
         item["source"] = "battery_notes" if rank in (0, 1) else "device"
         item["since"] = _iso(state.last_changed)
-        if bt := _battery_type(ctx, device):
-            item["battery_type"], item["battery_quantity"] = bt
+        item["battery_type"], item["battery_quantity"] = _battery_type(ctx, device)
         results.append(item)
 
     results.sort(key=lambda i: (i["level"] is None, i["level"] if i["level"] is not None else 0))
