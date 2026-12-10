@@ -81,7 +81,7 @@ No e-mail integration is needed: pick **E-mail (built-in sender)** under *Send w
 | From address | an address verified in Brevo (Senders, domains & dedicated IPs) |
 | Send to | one or more addresses |
 
-Every report names the Home Assistant it came from (subject `[Name] …` and the report header, with a link to open it). The name is the home name from Settings → System → General unless you set **Name of this Home Assistant** under Report e-mail.
+Every report names the Home Assistant it came from (in the subject `[Name] …` and at the top of the report, with a link to open it). Set it under Configure → **Site name**; left empty, it is the home name from Settings → System → General.
 
 Open items from *Settings → Repairs* (not the ones you ignored) are listed in a **Repairs** section, worst first, just above the System section.
 

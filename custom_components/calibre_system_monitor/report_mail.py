@@ -146,7 +146,7 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
         brand = '<div class="w1">CALIBRE</div><div class="w2">INTELLIGENT LIVING</div>'
     parts = [
         f'<div class="brand">{brand}</div>'
-        f'<div class="card head"><h1>{e(title)}</h1>{where}'
+        f'<div class="card head">{where}'
         f'<div class="muted">{report["total_issues"]} issue(s) · {e(_local(report.get("updated")))}</div>'
         + (f'<div class="note"><b>Just restarted.</b> {e(report["startup_note"])}</div>' if report.get("startup_note") else "")
         + _system_alert(report)

@@ -244,6 +244,7 @@ SECTION_NAMES = {
     "report": "Report e-mail",
     "system": "System diagnostics",
     "heartbeat": "Heartbeat",
+    "site": "Site name",
     "email": "E-mail server",
 }
 
@@ -270,7 +271,7 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
         return self.async_show_menu(
             step_id="init",
             menu_options=[
-                "general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "system",
+                "site", "general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "system",
                 "email", "heartbeat", "save", "discard",
             ],
             description_placeholders={"pending": pending},
@@ -299,6 +300,11 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
         )
 
     # ---- pages ------------------------------------------------------------
+    async def async_step_site(self, user_input=None) -> ConfigFlowResult:
+        if user_input is not None:
+            user_input[CONF_INSTANCE_NAME] = str(user_input.get(CONF_INSTANCE_NAME) or "").strip()
+        return await self._page("site", {vol.Optional(CONF_INSTANCE_NAME): TextSelector()}, user_input)
+
     async def async_step_general(self, user_input=None) -> ConfigFlowResult:
         integrations = [
             e.platform for e in er.async_get(self.hass).entities.values()
@@ -402,7 +408,6 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                 vol.Required(CONF_REPORT_ACTION): SelectSelector(
                     SelectSelectorConfig(options=choices, custom_value=True)
                 ),
-                vol.Optional(CONF_INSTANCE_NAME): TextSelector(),
                 vol.Required(CONF_REPORT_TITLE): TextSelector(),
                 vol.Required(CONF_REPORT_DAILY): _BOOL,
                 vol.Required(CONF_REPORT_TIME): TimeSelector(),

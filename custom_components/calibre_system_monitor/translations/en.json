@@ -50,6 +50,7 @@
       "init": {
         "title": "System Monitor options",
         "menu_options": {
+          "site": "Site name",
           "general": "Exclusions and timing (all checks)",
           "optin": "Opt-in integrations (MQTT)",
           "unavailable": "Unavailable entities",
@@ -195,15 +196,13 @@
           "report_new_categories": "New issues that trigger a report",
           "report_min_gap_hours": "At most one 'as needed' report every",
           "report_html": "Formatted (HTML) e-mail",
-          "report_include_unavailable": "Include unavailable entities in the e-mail",
-          "instance_name": "Name of this Home Assistant"
+          "report_include_unavailable": "Include unavailable entities in the e-mail"
         },
         "data_description": {
           "report_notify_action": "E-mail (built-in sender) uses the E-mail server page. You can also pick a notify action, for example a phone; it gets a short summary when HTML is off.",
           "report_on_new": "Each new issue is reported once. If it clears and comes back, it is reported again.",
           "report_min_gap_hours": "New issues found sooner wait and go out together in the next report.",
-          "report_html": "Turn off for push notifications: they then get a short summary.",
-          "instance_name": "Shown in the subject and at the top of every report, so you can tell sites apart. Leave empty to use the home name from Settings → System → General."
+          "report_html": "Turn off for push notifications: they then get a short summary."
         },
         "submit": "Back to menu"
       },
@@ -271,6 +270,17 @@
           "heartbeat_url": "For Uptime Kuma: https://your-kuma/api/push/<token>?status=up&msg=OK&ping= — the status, message (a short summary of the issues) and response time are filled in. Any other URL is called as it is.",
           "heartbeat_interval": "Minutes between calls. Set the monitor to expect one a bit less often, for example 2 minutes here and 3 in Uptime Kuma, or Uptime Kuma's retries above 0.",
           "heartbeat_down_categories": "Leave empty to always report up while Home Assistant runs (alerts only when it stops). Pick categories, for example Offline devices, to also mark the monitor down when there are issues of that kind (Uptime Kuma push URLs only)."
+        }
+      },
+      "site": {
+        "title": "Site name",
+        "description": "The name of this Home Assistant, shown in the subject and at the top of every report so you can tell sites apart.",
+        "submit": "Back to menu",
+        "data": {
+          "instance_name": "Site name"
+        },
+        "data_description": {
+          "instance_name": "For example Calibre Office or 215 Rynard Dr - Alex. Leave empty to use the home name from Settings → System → General."
         }
       }
     },

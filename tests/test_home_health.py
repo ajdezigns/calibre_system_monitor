@@ -523,7 +523,7 @@ async def test_every_options_page_serializes(hass: HomeAssistant) -> None:
     from homeassistant.helpers import config_validation as cv
 
     entry = await _setup(hass, scan_enabled=False)
-    for page in ["general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "system", "email", "heartbeat"]:
+    for page in ["site", "general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "system", "email", "heartbeat"]:
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": page})
         assert result["type"] is FlowResultType.FORM, page
@@ -911,3 +911,20 @@ async def test_heartbeat_options_page(hass: HomeAssistant, aioclient_mock) -> No
     await hass.async_block_till_done()
     assert entry.options["heartbeat_interval"] == 5
     assert hass.states.get("sensor.calibre_monitor_last_heartbeat") is not None
+
+
+async def test_site_name_page(hass: HomeAssistant) -> None:
+    from custom_components.calibre_system_monitor.report_mail import render_html
+
+    entry = await _setup(hass, scan_enabled=False, instance_name="Old")
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "site"})
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"instance_name": " 215 Rynard Dr "})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "save"})
+    assert entry.options["instance_name"] == "215 Rynard Dr"
+
+    report = {"counts": {}, "total_issues": 0, "low_batteries": [], "stale_devices": [], "offline_devices": [],
+              "unavailable": [], "missing_entities": [], "missing_actions": [], "instance": "215 Rynard Dr"}
+    html = render_html(report, "[215 Rynard Dr] Big title")
+    assert "Big title" not in html and "<h1>" not in html and "215 Rynard Dr" in html
