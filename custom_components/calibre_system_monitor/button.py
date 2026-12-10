@@ -16,7 +16,10 @@ async def async_setup_entry(
     entry: SystemMonitorConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([ScanButton(entry.runtime_data, "scan_now")])
+    async_add_entities([
+        ScanButton(entry.runtime_data, "scan_now"),
+        SendReportButton(entry.runtime_data, "send_report_now"),
+    ])
 
 
 class ScanButton(SystemMonitorEntity, ButtonEntity):
@@ -25,3 +28,14 @@ class ScanButton(SystemMonitorEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.coordinator.async_request_scan()
+
+
+class SendReportButton(SystemMonitorEntity, ButtonEntity):
+    """Send the full report now, the same way as the daily one."""
+
+    platform_domain = "button"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    async def async_press(self) -> None:
+        # Errors (e.g. a rejected e-mail login) are raised so the UI shows them.
+        await self.coordinator.async_send_report()

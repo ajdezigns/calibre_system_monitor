@@ -297,6 +297,9 @@
     "button": {
       "scan_now": {
         "name": "Scan now"
+      },
+      "send_report_now": {
+        "name": "Send report now"
       }
     },
     "number": {

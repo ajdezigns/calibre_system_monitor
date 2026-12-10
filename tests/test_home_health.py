@@ -818,3 +818,15 @@ async def test_battery_type_and_quantity_unknowns(hass: HomeAssistant) -> None:
     assert "<td>CR2032</td><td>Unknown</td>" in html
     assert "<td>Unknown</td><td>Unknown</td>" in html
     assert "<td>AA</td><td>4</td>" in html
+
+
+async def test_send_report_button(hass: HomeAssistant) -> None:
+    calls = _capture_notify(hass)
+    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me", report_on_new=False)
+    assert hass.states.get("button.calibre_monitor_send_report_now") is not None
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.calibre_monitor_send_report_now"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+    assert calls[0]["title"].startswith("[test home]")

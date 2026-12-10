@@ -47,6 +47,7 @@ Dashboards are re-read with the configuration scan (default every 6 h) and whene
 | `sensor.calibre_monitor_total_issues` | count | count per category |
 | `binary_sensor.calibre_monitor_problem` | on if anything is wrong | |
 | `button.calibre_monitor_scan_now` | runs every check, including the config scan | |
+| `button.calibre_monitor_send_report_now` | sends the full report now, the same way as the daily one | |
 | `number.calibre_monitor_battery_threshold` | low-battery threshold in % (default 10) | change it any time; batteries are re-checked right away |
 
 Attribute lists hold at most 100 items and are not stored in the recorder database. For the full list, use the `calibre_system_monitor.report` action.

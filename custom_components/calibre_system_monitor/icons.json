@@ -28,6 +28,9 @@
     "button": {
       "scan_now": {
         "default": "mdi:magnify-scan"
+      },
+      "send_report_now": {
+        "default": "mdi:email-fast-outline"
       }
     },
     "number": {
