@@ -830,3 +830,15 @@ async def test_send_report_button(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert len(calls) == 1
     assert calls[0]["title"].startswith("[test home]")
+
+
+def test_new_items_at_the_bottom() -> None:
+    from custom_components.calibre_system_monitor.report_mail import render_html
+
+    report = {"instance": "x", "url": None, "counts": {}, "total_issues": 1, "missing_actions": [],
+              "missing_entities": [], "offline_devices": [], "stale_devices": [], "unavailable": [],
+              "low_batteries": [{"level": 5, "device": "Lock", "entity_id": "sensor.lock_battery"}],
+              "system": [{"label": "RAM", "value": "1 GB", "level": "ok"}]}
+    html = render_html(report, "t", new_items=["Low battery: Lock 5%"])
+    new, batt, system, foot = (html.index(t) for t in ("New since the last report", "<h2>Low batteries", "<h2>System", 'class="foot"'))
+    assert batt < system < new < foot

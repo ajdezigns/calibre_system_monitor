@@ -152,9 +152,6 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
         + _system_alert(report)
         + f'<table class="tiles"><tr>{tile_html}</tr></table></div>'
     ]
-    if new_items:
-        items = "".join(f"<li>{e(i)}</li>" for i in new_items[:50])
-        parts.append(f'<div class="card"><h2>New since the last report ({len(new_items)})</h2><ul>{items}</ul></div>')
 
     bats = report["low_batteries"]
     parts.append(_section("Low batteries", len(bats), _table(
@@ -251,6 +248,10 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
             for r in system
         )
         parts.append(f'<div class="card sys"><h2>System</h2><table>{rows_html}</table></div>')
+
+    if new_items:
+        items = "".join(f"<li>{e(i)}</li>" for i in new_items[:50])
+        parts.append(f'<div class="card"><h2>New since the last report ({len(new_items)})</h2><ul>{items}</ul></div>')
 
     parts.append(
         '<div class="foot"><b>CALIBRE</b> &nbsp;INTELLIGENT LIVING · SYSTEM MONITOR'
