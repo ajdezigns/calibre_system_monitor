@@ -469,15 +469,19 @@ def check_stale(ctx: Context) -> list[dict]:
 # ---------------------------------------------------------------------------
 # Low batteries
 # ---------------------------------------------------------------------------
-def _battery_type(ctx: Context, device: dr.DeviceEntry | None) -> str | None:
-    """Battery type from the Battery Notes integration, if present."""
+def _battery_type(ctx: Context, device: dr.DeviceEntry | None) -> tuple[str, int | None] | None:
+    """(battery type, quantity) from the Battery Notes integration, if present."""
     if device is None:
         return None
     for e in er.async_entries_for_device(ctx.ent_reg, device.id):
         if e.platform == "battery_notes":
             s = ctx.hass.states.get(e.entity_id)
-            if s and (bt := s.attributes.get("battery_type_and_quantity") or s.attributes.get("battery_type")):
-                return str(bt)
+            if s and (bt := s.attributes.get("battery_type")):
+                try:
+                    qty = int(s.attributes.get("battery_quantity") or 1)
+                except (TypeError, ValueError):
+                    qty = None
+                return str(bt), qty
     return None
 
 
@@ -545,7 +549,7 @@ def check_battery(ctx: Context) -> list[dict]:
         item["source"] = "battery_notes" if rank in (0, 1) else "device"
         item["since"] = _iso(state.last_changed)
         if bt := _battery_type(ctx, device):
-            item["battery_type"] = bt
+            item["battery_type"], item["battery_quantity"] = bt
         results.append(item)
 
     results.sort(key=lambda i: (i["level"] is None, i["level"] if i["level"] is not None else 0))

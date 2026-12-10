@@ -256,7 +256,8 @@ async def test_one_battery_per_device_prefers_battery_notes(hass: HomeAssistant)
     # A: own 50%, Battery Notes 5%  -> reported once, from Battery Notes
     ce, a = _device(hass, "zha_fake", "a", "Sensor A")
     _entity(hass, ce, a, "sensor", "zha_fake", "a1", "a_battery", "50", pct)
-    _entity(hass, ce, a, "sensor", "battery_notes", "a2", "a_battery_plus", "5", pct)
+    _entity(hass, ce, a, "sensor", "battery_notes", "a2", "a_battery_plus", "5",
+            {**pct, "battery_type": "AAA", "battery_quantity": 1, "battery_type_and_quantity": "AAA"})
     # B: no Battery Notes (or it is disabled) -> own 5% is used
     _, b = _device(hass, "zha_fake", "b", "Sensor B")
     _entity(hass, ce, b, "sensor", "zha_fake", "b1", "b_battery", "5", pct)
@@ -277,6 +278,15 @@ async def test_one_battery_per_device_prefers_battery_notes(hass: HomeAssistant)
         ("Sensor B", "sensor.b_battery", "device"),
         ("Sensor D", "sensor.d_battery", "device"),
     }
+    a_item = next(b for b in batt if b["device"] == "Sensor A")
+    # Battery Notes drops the quantity from its combined text when it is 1; it is still reported.
+    assert (a_item["battery_type"], a_item["battery_quantity"]) == ("AAA", 1)
+    from custom_components.calibre_system_monitor.report_mail import render_html
+
+    report = {"instance": "x", "url": None, "counts": {}, "total_issues": 1, "low_batteries": [a_item],
+              "missing_actions": [], "missing_entities": [], "offline_devices": [], "stale_devices": [], "unavailable": []}
+    html = render_html(report, "t")
+    assert "<th>Qty</th>" in html and "<td>AAA</td><td>1</td>" in html
 
 
 async def test_mqtt_opt_in(hass: HomeAssistant, tmp_path: Path) -> None:

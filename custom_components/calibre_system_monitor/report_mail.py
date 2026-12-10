@@ -158,12 +158,13 @@ def render_html(report: dict[str, Any], title: str, new_items: list[str] | None 
 
     bats = report["low_batteries"]
     parts.append(_section("Low batteries", len(bats), _table(
-        ["Level", "Device", "Area", "Battery"],
+        ["Level", "Device", "Area", "Battery", "Qty"],
         [[
             e(f"{b['level']:.0f}%" if isinstance(b.get("level"), (int, float)) else "LOW"),
             e(b.get("device") or b.get("name") or b["entity_id"]),
             e(b.get("area") or "-"),
             e(b.get("battery_type") or "-"),
+            e(str(b["battery_quantity"])) if b.get("battery_quantity") else "-",
         ] for b in bats[:MAX_ROWS]],
         len(bats),
     )))
