@@ -97,6 +97,27 @@ Until the login and key are filled in, reports go to Home Assistant's notificati
 
 `calibre_system_monitor.send_report` sends it right away (optionally with another `notify_action`).
 
+## Heartbeat (Uptime Kuma and other monitors)
+
+Configure → **Heartbeat** calls a monitoring URL every few minutes, so an outside service alerts you
+when this Home Assistant, its machine or its internet connection stops.
+
+**Uptime Kuma:** Add New Monitor → type **Push** → copy the Push URL
+(`https://your-kuma/api/push/<token>?status=up&msg=OK&ping=`) → paste it under Configure → Heartbeat →
+turn on **Send a heartbeat** and pick an interval. In Kuma set the monitor's heartbeat interval a bit
+longer than this one (for example 1 min here, 2 min in Kuma, or Kuma retries above 0).
+The URL is tested when you save it; a wrong token is refused.
+
+For a Kuma push URL the integration fills in `status`, `msg` (a short summary such as `OK, 12 issue(s)`)
+and `ping` (how long the previous call took). Under **Report as down when there are** you can pick
+issue categories (for example Offline devices): while there are any, Kuma shows the monitor as down
+with the reason. Leave it empty to report up for as long as Home Assistant runs.
+Any other URL (Healthchecks.io, Better Stack, cron monitors) is called as it is with a GET.
+
+While enabled, `sensor.calibre_monitor_last_heartbeat` shows when the monitor last answered, with
+`last_attempt`, `status_sent`, `message_sent` and `error` attributes. A failing call is logged once and
+again when it works.
+
 ## Event
 
 `calibre_system_monitor_new_issue` fires each time a new issue appears. It does not fire for issues that were already there at startup. The event data has `category` (`unavailable`, `stale`, `battery`, `missing_entity`, `missing_action`), `id`, and the issue's details.

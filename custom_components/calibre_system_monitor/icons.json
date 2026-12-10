@@ -18,6 +18,9 @@
       },
       "total_issues": {
         "default": "mdi:stethoscope"
+      },
+      "last_heartbeat": {
+        "default": "mdi:heart-pulse"
       }
     },
     "binary_sensor": {

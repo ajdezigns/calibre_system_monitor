@@ -60,7 +60,8 @@
           "report": "Report e-mail (daily / as needed)",
           "email": "E-mail server (Brevo / SMTP)",
           "discard": "Close without saving",
-          "system": "System diagnostics (thresholds)"
+          "system": "System diagnostics (thresholds)",
+          "heartbeat": "Heartbeat (Uptime Kuma / monitoring URL)"
         },
         "description": "Open a section, change what you need and press **Back to menu**. Changes are kept while you move between sections and are saved only with **Save and close**. Close without saving (or the X) discards them.\n\n{pending}"
       },
@@ -255,6 +256,22 @@
           "sys_db_warn_gb": "The database is always red when it is larger than half the free disk space.",
           "sys_backup_warn_days": "No backup found at all is marked amber."
         }
+      },
+      "heartbeat": {
+        "title": "Heartbeat",
+        "description": "Calls a monitoring URL every few minutes, so an outside service (for example an Uptime Kuma push monitor) alerts you when this Home Assistant or its internet stops. For Uptime Kuma, create a monitor of type Push, copy its Push URL here and set the monitor's heartbeat interval a little longer than the interval below. The URL is tested when you change it.",
+        "submit": "Back to menu",
+        "data": {
+          "heartbeat_enabled": "Send a heartbeat",
+          "heartbeat_url": "Monitoring URL",
+          "heartbeat_interval": "Every",
+          "heartbeat_down_categories": "Report as down when there are"
+        },
+        "data_description": {
+          "heartbeat_url": "For Uptime Kuma: https://your-kuma/api/push/<token>?status=up&msg=OK&ping= — the status, message (a short summary of the issues) and response time are filled in. Any other URL is called as it is.",
+          "heartbeat_interval": "Minutes between calls. Set the monitor to expect one a bit less often, for example 2 minutes here and 3 in Uptime Kuma, or Uptime Kuma's retries above 0.",
+          "heartbeat_down_categories": "Leave empty to always report up while Home Assistant runs (alerts only when it stops). Pick categories, for example Offline devices, to also mark the monitor down when there are issues of that kind (Uptime Kuma push URLs only)."
+        }
       }
     },
     "error": {
@@ -262,7 +279,9 @@
       "invalid_auth": "The e-mail server rejected the username or password (SMTP key).",
       "password_required": "Enter the password (SMTP key) for this username.",
       "recipients_required": "Enter at least one address to send the report to.",
-      "red_below_amber": "The red limit must be at or above the amber limit."
+      "red_below_amber": "The red limit must be at or above the amber limit.",
+      "url_required": "Enter the URL, starting with http:// or https://.",
+      "heartbeat_failed": "Calling this URL failed (no answer, an error, or a wrong push token). Check the URL and that Home Assistant can reach it."
     },
     "abort": {
       "discarded": "Closed without saving. No settings were changed."
@@ -287,6 +306,9 @@
       },
       "offline_devices": {
         "name": "Offline devices"
+      },
+      "last_heartbeat": {
+        "name": "Last heartbeat"
       }
     },
     "binary_sensor": {

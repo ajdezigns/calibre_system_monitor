@@ -62,6 +62,10 @@ from .const import (
     CONF_REPORT_INCLUDE_UNAVAILABLE,
     CONF_REPORT_SYSTEM_INFO,
     CONF_REPORT_WAN_IP,
+    CONF_HEARTBEAT_DOWN_CATEGORIES,
+    CONF_HEARTBEAT_ENABLED,
+    CONF_HEARTBEAT_INTERVAL,
+    CONF_HEARTBEAT_URL,
     CONF_REPORT_MIN_GAP,
     CONF_REPORT_NEW_CATEGORIES,
     CONF_REPORT_ON_NEW,
@@ -155,6 +159,23 @@ async def _email_errors(hass, values: dict[str, Any]) -> dict[str, str]:
     return {}
 
 
+async def _test_heartbeat(hass, url: str) -> bool:
+    """Call the URL once (status up, message "test")."""
+    import asyncio
+
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    from .heartbeat import build_url
+
+    try:
+        async with asyncio.timeout(15):
+            resp = await async_get_clientsession(hass).get(build_url(url, "up", "Calibre System Monitor test", None))
+            body = await resp.text()
+    except Exception:  # noqa: BLE001
+        return False
+    return resp.status < 300 and '"ok":false' not in body.replace(" ", "")
+
+
 class SystemMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
     """Single-instance setup; everything else is in the options."""
 
@@ -222,6 +243,7 @@ SECTION_NAMES = {
     "config_scan": "Configuration scan",
     "report": "Report e-mail",
     "system": "System diagnostics",
+    "heartbeat": "Heartbeat",
     "email": "E-mail server",
 }
 
@@ -249,7 +271,7 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
             step_id="init",
             menu_options=[
                 "general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "system",
-                "email", "save", "discard",
+                "email", "heartbeat", "save", "discard",
             ],
             description_placeholders={"pending": pending},
         )
@@ -433,6 +455,36 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                     errors=errors,
                 )
         return await self._page("system", schema, user_input)
+
+    async def async_step_heartbeat(self, user_input=None) -> ConfigFlowResult:
+        schema = {
+            vol.Required(CONF_HEARTBEAT_ENABLED): _BOOL,
+            vol.Optional(CONF_HEARTBEAT_URL): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
+            vol.Required(CONF_HEARTBEAT_INTERVAL): _num(1, 1440, unit="min"),
+            vol.Optional(CONF_HEARTBEAT_DOWN_CATEGORIES): SelectSelector(
+                SelectSelectorConfig(
+                    options=list(REPORT_CATEGORIES), multiple=True, translation_key="report_categories"
+                )
+            ),
+        }
+        if user_input is not None:
+            url = str(user_input.get(CONF_HEARTBEAT_URL) or "").strip()
+            user_input[CONF_HEARTBEAT_URL] = url
+            errors: dict[str, str] = {}
+            if user_input.get(CONF_HEARTBEAT_ENABLED):
+                if not url.lower().startswith(("http://", "https://")):
+                    errors[CONF_HEARTBEAT_URL] = "url_required"
+                elif url != self.opts.get(CONF_HEARTBEAT_URL) or not self.opts.get(CONF_HEARTBEAT_ENABLED):
+                    # New or re-enabled URL: try it once so a typo shows here, not later.
+                    if not await _test_heartbeat(self.hass, url):
+                        errors[CONF_HEARTBEAT_URL] = "heartbeat_failed"
+            if errors:
+                return self.async_show_form(
+                    step_id="heartbeat",
+                    data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), {**self.opts, **user_input}),
+                    errors=errors,
+                )
+        return await self._page("heartbeat", schema, user_input)
 
     async def async_step_email(self, user_input=None) -> ConfigFlowResult:
         login_keys = (CONF_SMTP_HOST, CONF_SMTP_PORT, CONF_SMTP_ENCRYPTION, CONF_SMTP_USERNAME, CONF_SMTP_PASSWORD)

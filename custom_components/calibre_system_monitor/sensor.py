@@ -7,10 +7,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.sensor import (
+    SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
     SensorStateClass,
 )
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -18,6 +20,7 @@ from . import SystemMonitorConfigEntry
 from .const import (
     CONF_BATTERY_ENABLED,
     CONF_BATTERY_THRESHOLD,
+    CONF_HEARTBEAT_INTERVAL,
     CONF_SCAN_ENABLED,
     CONF_STALE_ENABLED,
     CONF_UNAVAILABLE_ENABLED,
@@ -114,11 +117,14 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities(
+    entities: list[SensorEntity] = [
         HealthSensor(coordinator, desc)
         for desc in SENSORS
         if desc.option is None or coordinator.options[desc.option]
-    )
+    ]
+    if coordinator.heartbeat.enabled:
+        entities.append(HeartbeatSensor(coordinator, "last_heartbeat"))
+    async_add_entities(entities)
 
 
 class HealthSensor(SystemMonitorEntity, SensorEntity):
@@ -149,3 +155,26 @@ class HealthSensor(SystemMonitorEntity, SensorEntity):
         if data is None or not data.ready:
             return None
         return self.entity_description.attrs_fn(data, self.coordinator.options)
+
+
+class HeartbeatSensor(SystemMonitorEntity, SensorEntity):
+    """When the monitoring URL last answered; attributes say what was sent and any error."""
+
+    platform_domain = "sensor"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def native_value(self):
+        return self.coordinator.heartbeat.last_ok
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        hb = self.coordinator.heartbeat
+        return {
+            "last_attempt": hb.last_push.isoformat() if hb.last_push else None,
+            "status_sent": hb.last_status,
+            "message_sent": hb.last_message,
+            "error": hb.last_error,
+            "interval_minutes": self.coordinator.options[CONF_HEARTBEAT_INTERVAL],
+        }

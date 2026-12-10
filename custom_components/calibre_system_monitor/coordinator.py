@@ -68,6 +68,7 @@ from .const import (
 )
 from .report_mail import EmailNotConfigured, async_send, async_send_email, summary_text
 
+from .heartbeat import Heartbeat
 from .sysinfo import async_collect as async_collect_system, async_repairs
 
 _LOGGER = logging.getLogger(__name__)
@@ -131,6 +132,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             update_interval=timedelta(seconds=self.options[CONF_UPDATE_INTERVAL]),
         )
         self._ready = False
+        self.heartbeat = Heartbeat(hass, self)
         self._follow_up = None  # cancels the pending after-restart report
         self._follow_up_action: str | None = None
         self._ha_started: datetime | None = None
@@ -182,6 +184,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
                 _go()
 
         self.config_entry.async_on_unload(async_at_started(self.hass, _started))
+        self.config_entry.async_on_unload(self.heartbeat.async_start())
 
         if self.options[CONF_REPORT_DAILY]:
             hour, minute, second = (int(x) for x in (str(self.options[CONF_REPORT_TIME]) + ":0:0").split(":")[:3])

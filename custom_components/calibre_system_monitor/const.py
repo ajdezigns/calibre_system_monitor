@@ -104,6 +104,11 @@ CONF_REPORT_INCLUDE_UNAVAILABLE: Final = "report_include_unavailable"
 CONF_REPORT_SYSTEM_INFO: Final = "report_system_info"
 CONF_REPORT_WAN_IP: Final = "report_wan_ip"
 
+CONF_HEARTBEAT_ENABLED: Final = "heartbeat_enabled"
+CONF_HEARTBEAT_URL: Final = "heartbeat_url"
+CONF_HEARTBEAT_INTERVAL: Final = "heartbeat_interval"
+CONF_HEARTBEAT_DOWN_CATEGORIES: Final = "heartbeat_down_categories"
+
 # System diagnostics thresholds (amber / red)
 SYSTEM_THRESHOLDS: Final = {
     "sys_disk_warn": 80,  # % used
@@ -215,6 +220,10 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_REPORT_SYSTEM_INFO: True,
     CONF_REPORT_WAN_IP: True,
     **SYSTEM_THRESHOLDS,
+    CONF_HEARTBEAT_ENABLED: False,
+    CONF_HEARTBEAT_URL: "",
+    CONF_HEARTBEAT_INTERVAL: 1,
+    CONF_HEARTBEAT_DOWN_CATEGORIES: [],
     CONF_SMTP_HOST: "smtp-relay.brevo.com",
     CONF_SMTP_PORT: 587,
     CONF_SMTP_ENCRYPTION: "starttls",

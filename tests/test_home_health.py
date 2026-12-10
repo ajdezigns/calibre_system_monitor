@@ -523,7 +523,7 @@ async def test_every_options_page_serializes(hass: HomeAssistant) -> None:
     from homeassistant.helpers import config_validation as cv
 
     entry = await _setup(hass, scan_enabled=False)
-    for page in ["general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "system", "email"]:
+    for page in ["general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "system", "email", "heartbeat"]:
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": page})
         assert result["type"] is FlowResultType.FORM, page
@@ -842,3 +842,72 @@ def test_new_items_at_the_bottom() -> None:
     html = render_html(report, "t", new_items=["Low battery: Lock 5%"])
     new, batt, system, foot = (html.index(t) for t in ("New since the last report", "<h2>Low batteries", "<h2>System", 'class="foot"'))
     assert batt < system < new < foot
+
+
+def test_heartbeat_build_url() -> None:
+    from custom_components.calibre_system_monitor.heartbeat import build_url
+
+    kuma = "https://kuma.example/api/push/abc123?status=up&msg=OK&ping="
+    url = build_url(kuma, "down", "2 offline", 42)
+    assert url.startswith("https://kuma.example/api/push/abc123?")
+    assert "status=down" in url and "msg=2+offline" in url and "ping=42" in url
+    other = "https://hc-ping.com/1234-5678"
+    assert build_url(other, "down", "x", 5) == other
+
+
+async def test_heartbeat_pushes_on_a_timer(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
+    kuma = "https://kuma.example/api/push/abc123"
+    aioclient_mock.get(kuma, text='{"ok":true}')
+    hass.states.async_set("sensor.door_battery", "5", {"device_class": "battery", "unit_of_measurement": "%"})
+    await _setup(hass, scan_enabled=False, heartbeat_enabled=True, heartbeat_url=kuma + "?status=up&msg=OK&ping=",
+                 heartbeat_interval=2)
+    await hass.async_block_till_done()
+    assert aioclient_mock.call_count == 1
+    state = hass.states.get("sensor.calibre_monitor_last_heartbeat")
+    assert state is not None and state.state not in ("unknown", "unavailable")
+    assert state.attributes["error"] is None
+
+    freezer.tick(timedelta(minutes=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert aioclient_mock.call_count == 2
+    sent = str(aioclient_mock.mock_calls[-1][1])
+    assert "status=up" in sent and "ping=" in sent
+
+
+async def test_heartbeat_down_and_failure(hass: HomeAssistant, aioclient_mock) -> None:
+    kuma = "https://kuma.example/api/push/abc123"
+    aioclient_mock.get(kuma, text='{"ok":false,"msg":"Monitor not found or not active."}')
+    hass.states.async_set("sensor.door_battery", "5", {"device_class": "battery", "unit_of_measurement": "%"})
+    entry = await _setup(hass, scan_enabled=False, heartbeat_enabled=True, heartbeat_url=kuma,
+                         heartbeat_down_categories=["battery"])
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert coordinator.heartbeat.status()[0] == "down"
+    assert "low battery" in coordinator.heartbeat.status()[1]
+    assert await coordinator.heartbeat.async_push() is False
+    assert "status=down" in str(aioclient_mock.mock_calls[-1][1])
+    state = hass.states.get("sensor.calibre_monitor_last_heartbeat")
+    assert "not found" in state.attributes["error"]
+
+
+async def test_heartbeat_options_page(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.get("https://kuma.example/api/push/good", text='{"ok":true}')
+    aioclient_mock.get("https://kuma.example/api/push/bad", text='{"ok":false}')
+    entry = await _setup(hass, scan_enabled=False)
+    assert hass.states.get("sensor.calibre_monitor_last_heartbeat") is None
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "heartbeat"})
+    base = {"heartbeat_enabled": True, "heartbeat_interval": 5, "heartbeat_down_categories": []}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {**base, "heartbeat_url": "kuma"})
+    assert result["errors"] == {"heartbeat_url": "url_required"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**base, "heartbeat_url": "https://kuma.example/api/push/bad"})
+    assert result["errors"] == {"heartbeat_url": "heartbeat_failed"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**base, "heartbeat_url": "https://kuma.example/api/push/good"})
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "save"})
+    await hass.async_block_till_done()
+    assert entry.options["heartbeat_interval"] == 5
+    assert hass.states.get("sensor.calibre_monitor_last_heartbeat") is not None
