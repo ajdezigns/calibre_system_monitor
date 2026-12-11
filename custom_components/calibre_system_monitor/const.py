@@ -94,7 +94,6 @@ CONF_REPORT_TITLE: Final = "report_title"
 CONF_INSTANCE_NAME: Final = "instance_name"
 CONF_REPORT_DAILY: Final = "report_daily"
 CONF_REPORT_TIME: Final = "report_time"
-CONF_REPORT_SKIP_CLEAN: Final = "report_skip_if_clean"
 CONF_REPORT_ON_NEW: Final = "report_on_new"
 CONF_REPORT_NEW_CATEGORIES: Final = "report_new_categories"
 CONF_REPORT_MIN_GAP: Final = "report_min_gap_hours"
@@ -125,9 +124,10 @@ SYSTEM_THRESHOLDS: Final = {
     "sys_backup_warn_days": 2,
     "sys_backup_bad_days": 7,
 }
-# Options from before reports went to Pulse (e-mail and notify actions); removed on start-up.
+# Options from before reports went to Pulse (e-mail, notify actions, skipping clean daily reports);
+# removed on start-up.
 LEGACY_OPTIONS: Final = (
-    "report_notify_action", "report_html", "smtp_host", "smtp_port", "smtp_encryption", "smtp_username",
+    "report_notify_action", "report_html", "report_skip_if_clean", "smtp_host", "smtp_port", "smtp_encryption", "smtp_username",
     "smtp_password", "smtp_sender", "smtp_sender_name", "smtp_recipients",
 )
 
@@ -204,7 +204,6 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_INSTANCE_NAME: "",  # empty: use the home name from Settings → System → General
     CONF_REPORT_DAILY: True,
     CONF_REPORT_TIME: "08:00:00",
-    CONF_REPORT_SKIP_CLEAN: True,
     CONF_REPORT_ON_NEW: True,
     CONF_REPORT_NEW_CATEGORIES: ["offline_device", "battery", "stale", "missing_entity", "missing_action"],
     CONF_REPORT_MIN_GAP: 6,

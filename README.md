@@ -63,7 +63,7 @@ Attribute lists hold at most 100 items and are not stored in the recorder databa
 
 Reports are uploaded to **Pulse**, to the same address the heartbeat uses, and appear on the customer's page there (latest report, plus earlier ones for 90 days). There is no e-mail. Under **Configure → Reports**:
 
-- **Daily report** at a set time, skipped when there are no issues (optional).
+- **Daily report** at a set time, sent even when there are no issues, so Pulse can tell when a site's reports stop (it flags a customer with no report for over a day).
 - **As needed**: a report is sent when new issues appear (offline devices, low batteries, stale devices and missing references by default). Each issue is reported once, and again only if it clears and comes back. New issues found within the minimum gap (default 6 h) wait and go out together.
 - **Send report now** (button on the System Monitor device, or the `send_report` action) uploads one straight away.
 
@@ -82,6 +82,13 @@ The upload is gzip-compressed JSON (format version 1), sent as `Content-Type: ap
 Pulse ignores fields it doesn't know, so new ones can be added here first. Pulse's side is documented in its `src/reports.php`.
 
 Upgrading from 1.15 or earlier removes the old e-mail settings (including the SMTP key) on start-up.
+
+## Releases
+
+New versions are published as GitHub releases (`v1.17.0`, …). HACS offers a site an update only when a
+release is published, so changes can be merged to `main` and tried on one site (HACS → the integration →
+Redownload → pick the branch or tag) before the release goes out to everyone. Bump `version` in
+`manifest.json` and tag the release with the same number.
 
 Every report names the Home Assistant it came from (in its title `[Name] …` and on the report in Pulse). Set it under Configure → **Site name**; left empty, it is the home name from Settings → System → General.
 
@@ -102,8 +109,9 @@ Configure → **Pulse** holds the customer's Pulse address. With **Send a heartb
 its machine or its internet connection stops. Keep the interval shorter than the customer's allowed gap
 in Pulse (1 minute is ideal). The address is tested when you save it.
 
-Each heartbeat adds `status` (up/down) and `msg` (a short summary such as `OK, 12 issue(s)`); Pulse shows
-the message on the customer's card. Under **Tell Pulse it's down when there are** you can pick issue
+Each heartbeat adds `status` (up/down), `msg` (a short summary such as `OK, 12 issue(s)`) and `v` (this
+integration's version); Pulse shows the message and version on the customer's card and flags sites that
+are behind. Under **Tell Pulse it's down when there are** you can pick issue
 categories (for example Offline devices): while there are any, the heartbeat says down with the reason.
 Pulse shows that but only marks a customer down when the heartbeats stop.
 

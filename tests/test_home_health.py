@@ -460,8 +460,9 @@ async def test_report_during_grace_is_not_the_baseline(hass: HomeAssistant, free
     freezer.tick(timedelta(minutes=31))
     await hass.services.async_call(DOMAIN, "scan", blocking=True)  # first run after grace: baseline only
     await hass.async_block_till_done()
-    # The full report after the restart goes out, but no "new issues" report.
-    assert [u["kind"] for u in uploads] == ["manual", "follow_up"]
+    # No "new issues" report (the full report after the restart may also have gone out by now).
+    assert "as_needed" not in [u["kind"] for u in uploads]
+    assert uploads[0]["kind"] == "manual"
 
 
 async def test_old_email_settings_are_removed(hass: HomeAssistant, uploads) -> None:
@@ -738,8 +739,10 @@ def test_heartbeat_build_url() -> None:
     url = build_url(kuma, "down", "2 offline", 42)
     assert url.startswith("https://kuma.example/api/push/abc123?")
     assert "status=down" in url and "msg=2+offline" in url and "ping=42" in url
-    pulse = build_url(PULSE, "down", "2 offline", 42)
+    pulse = build_url(PULSE, "down", "2 offline", 42, "1.17.0")
     assert pulse.startswith(PULSE + "?") and "status=down" in pulse and "msg=2+offline" in pulse
+    assert "v=1.17.0" in pulse
+    assert "v=" not in build_url(kuma, "up", "OK", None, "1.17.0")  # only Pulse gets the version
     other = "https://hc-ping.com/1234-5678"
     assert build_url(other, "down", "x", 5) == other
 
@@ -861,3 +864,13 @@ async def test_failed_upload_shows_on_heartbeat_sensor(hass: HomeAssistant, aioc
     await hass.async_block_till_done()
     attrs = hass.states.get("sensor.calibre_monitor_last_heartbeat").attributes
     assert attrs["last_report_uploaded"] is False and "404" in attrs["last_report_error"]
+
+
+async def test_daily_report_is_sent_even_when_clean(hass: HomeAssistant, uploads) -> None:
+    entry = await _setup(hass, scan_enabled=False, report_on_new=False, report_skip_if_clean=True)
+    assert "report_skip_if_clean" not in entry.options  # old option removed
+    await entry.runtime_data.async_send_report(scheduled=True)  # what the daily timer calls
+    await hass.async_block_till_done()
+    assert [u["kind"] for u in uploads] == ["daily"]
+    assert uploads[0]["report"]["total_issues"] == 0
+    assert uploads[0]["integration_version"] == entry.runtime_data.version

@@ -172,12 +172,11 @@
       },
       "report": {
         "title": "Reports",
-        "description": "Reports are uploaded to Pulse, to the address on the Pulse page, and appear on the customer's page there. If Pulse can't be reached the report is skipped quietly.",
+        "description": "Reports are uploaded to Pulse, to the address on the Pulse page, and appear on the customer's page there. The daily report is sent even when there are no issues, so Pulse can tell when reports stop. If Pulse can't be reached the report is skipped quietly.",
         "data": {
           "report_title": "Report title",
           "report_daily": "Send a daily report",
           "report_time": "Daily report time",
-          "report_skip_if_clean": "Skip the daily report when there are no issues",
           "report_on_new": "Also send when new issues appear (as needed)",
           "report_new_categories": "New issues that trigger a report",
           "report_min_gap_hours": "At most one 'as needed' report every",

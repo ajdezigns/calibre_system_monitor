@@ -66,7 +66,6 @@ from .const import (
     CONF_REPORT_MIN_GAP,
     CONF_REPORT_NEW_CATEGORIES,
     CONF_REPORT_ON_NEW,
-    CONF_REPORT_SKIP_CLEAN,
     CONF_REPORT_TIME,
     CONF_REPORT_TITLE,
     CONF_SCAN_DASHBOARDS,
@@ -361,7 +360,6 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                 vol.Required(CONF_REPORT_TITLE): TextSelector(),
                 vol.Required(CONF_REPORT_DAILY): _BOOL,
                 vol.Required(CONF_REPORT_TIME): TimeSelector(),
-                vol.Required(CONF_REPORT_SKIP_CLEAN): _BOOL,
                 vol.Required(CONF_REPORT_ON_NEW): _BOOL,
                 vol.Optional(CONF_REPORT_NEW_CATEGORIES): SelectSelector(
                     SelectSelectorConfig(

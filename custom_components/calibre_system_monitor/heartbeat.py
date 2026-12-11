@@ -45,8 +45,12 @@ CATEGORY_NAMES = {
 }
 
 
-def build_url(url: str, status: str, msg: str, ping_ms: int | None) -> str:
-    """Fill in status/msg/ping for a Pulse or Kuma-style push URL; leave other URLs alone."""
+def build_url(url: str, status: str, msg: str, ping_ms: int | None, version: str | None = None) -> str:
+    """Fill in status/msg/ping for a Pulse or Kuma-style push URL; leave other URLs alone.
+
+    Pulse addresses also get ``v``, this integration's version, so Pulse can show which
+    customers are behind.
+    """
     parsed = URL(url)
     if "/ping/" not in parsed.path and "/api/push/" not in parsed.path and "status" not in parsed.query:
         return url
@@ -55,6 +59,8 @@ def build_url(url: str, status: str, msg: str, ping_ms: int | None) -> str:
     query["msg"] = msg[:250]
     if ping_ms is not None:
         query["ping"] = str(ping_ms)
+    if version and "/ping/" in parsed.path:
+        query["v"] = version
     return str(parsed.with_query(query))
 
 
@@ -126,7 +132,7 @@ class Heartbeat:
         if not self.enabled:
             return False
         status, msg = self.status()
-        url = build_url(self.options[CONF_HEARTBEAT_URL], status, msg, self._last_ping_ms)
+        url = build_url(self.options[CONF_HEARTBEAT_URL], status, msg, self._last_ping_ms, self.coordinator.version)
         session = async_get_clientsession(self.hass)
         started = time.monotonic()
         self.last_push = dt_util.utcnow()

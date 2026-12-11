@@ -47,7 +47,6 @@ from .const import (
     CONF_REPORT_MIN_GAP,
     CONF_REPORT_NEW_CATEGORIES,
     CONF_REPORT_ON_NEW,
-    CONF_REPORT_SKIP_CLEAN,
     CONF_REPORT_TIME,
     CONF_REPORT_TITLE,
     CONF_SCAN_DASHBOARDS,
@@ -134,6 +133,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         self._follow_up = None  # cancels the pending after-restart report
         self.last_upload: dict[str, Any] | None = None  # result of the last report upload
         self.last_upload_at: datetime | None = None
+        self.version: str | None = None  # manifest version, sent with heartbeats and reports
         self._ha_started: datetime | None = None
         self._scan: ScanResult | None = None
         self._last_scan: datetime | None = None
@@ -147,7 +147,8 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         self._sending = False
 
     async def async_load(self) -> None:
-        """Restore which issues were already reported."""
+        """Restore which issues were already reported; note this integration's version."""
+        self.version = await self._version()
         stored = await self._store.async_load()
         if stored:
             self._notified = set(stored.get("notified", []))
@@ -424,8 +425,8 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         finally:
             self._sending = False
         data = self.data
-        if scheduled and self.options[CONF_REPORT_SKIP_CLEAN] and data.total == 0:
-            return None
+        # The daily report is always sent, even with no issues: Pulse flags a customer whose
+        # reports stop, so a quiet day must still check in.
         cats = set(self.options[CONF_REPORT_NEW_CATEGORIES])
         keys = {f"{c}:{i}" for (c, i) in issue_items(data) if c in cats}
         new = sorted(keys - (self._notified or set())) if self._notified is not None else []
@@ -501,7 +502,7 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
                 title = f"{title}: {len(new_labels)} new issue(s)"
             elif kind == "follow_up":
                 title = f"{title} (full, after restart)"
-            envelope = build_envelope(report, kind, title, new_labels, await self._version())
+            envelope = build_envelope(report, kind, title, new_labels, self.version or await self._version())
             result = await async_upload(self.hass, o[CONF_HEARTBEAT_URL], envelope)
             self.last_upload, self.last_upload_at = result, dt_util.utcnow()
             self.async_update_listeners()
