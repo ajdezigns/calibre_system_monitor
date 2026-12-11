@@ -2,6 +2,9 @@
 
 from datetime import timedelta
 from pathlib import Path
+from unittest.mock import patch
+
+import pytest
 
 from freezegun.api import FrozenDateTimeFactory
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, MockConfigEntry
@@ -12,6 +15,22 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er, label_registry as lr
 
 from custom_components.calibre_system_monitor.const import DEFAULT_OPTIONS, DOMAIN
+
+
+PULSE = "https://pulse.example/ping/0123456789abcdef0123456789abcdef"
+
+
+@pytest.fixture
+def uploads():
+    """Reports the integration uploads to Pulse (the upload itself is replaced)."""
+    sent: list[dict] = []
+
+    async def _fake(hass, url, envelope):
+        sent.append({"url": url, **envelope})
+        return {"uploaded": True, "status": 200}
+
+    with patch("custom_components.calibre_system_monitor.coordinator.async_upload", side_effect=_fake):
+        yield sent
 
 
 async def _setup(hass: HomeAssistant, **opts) -> MockConfigEntry:
@@ -33,14 +52,13 @@ async def test_config_flow(hass: HomeAssistant) -> None:
         result["flow_id"], {"instance_name": " Lake House ", "battery_threshold": 15}
     )
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "email"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"smtp_host": "smtp-relay.brevo.com", "smtp_port": 587, "smtp_encryption": "starttls"}
-    )
+    assert result["step_id"] == "pulse"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})  # Pulse address later
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["options"]["battery_threshold"] == 15
     assert result["options"]["instance_name"] == "Lake House"
-    assert result["options"]["report_notify_action"] == "notify.persistent_notification"
+    assert result["options"]["heartbeat_enabled"] is False
+    assert "report_notify_action" not in result["options"] and "smtp_host" not in result["options"]
 
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -281,12 +299,6 @@ async def test_one_battery_per_device_prefers_battery_notes(hass: HomeAssistant)
     a_item = next(b for b in batt if b["device"] == "Sensor A")
     # Battery Notes drops the quantity from its combined text when it is 1; it is still reported.
     assert (a_item["battery_type"], a_item["battery_quantity"]) == ("AAA", 1)
-    from custom_components.calibre_system_monitor.report_mail import render_html
-
-    report = {"instance": "x", "url": None, "counts": {}, "total_issues": 1, "low_batteries": [a_item],
-              "missing_actions": [], "missing_entities": [], "offline_devices": [], "stale_devices": [], "unavailable": []}
-    html = render_html(report, "t")
-    assert "<th>Qty</th>" in html and "<td>AAA</td><td>1</td>" in html
 
 
 async def test_mqtt_opt_in(hass: HomeAssistant, tmp_path: Path) -> None:
@@ -397,125 +409,70 @@ async def test_unknown_filters(hass: HomeAssistant) -> None:
     assert {e["entity_id"] for e in unavail} == {"sensor.barrie_temp", "sensor.other_unknown"}
 
 
-def _capture_notify(hass: HomeAssistant) -> list[dict]:
-    calls: list[dict] = []
-
-    async def _handler(call) -> None:
-        calls.append(dict(call.data))
-
-    hass.services.async_register("notify", "email_me", _handler)
-    return calls
-
-
-async def test_send_report_action_html(hass: HomeAssistant) -> None:
-    calls = _capture_notify(hass)
+async def test_send_report_uploads_to_pulse(hass: HomeAssistant, uploads) -> None:
     hass.states.async_set("sensor.lock_battery", "5", {"device_class": "battery", "unit_of_measurement": "%"})
-    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me", report_on_new=False)
+    await _setup(hass, scan_enabled=False, report_on_new=False, heartbeat_url=PULSE)
     await hass.services.async_call(DOMAIN, "send_report", blocking=True)
     await hass.async_block_till_done()
-    assert len(calls) == 1
-    assert calls[0]["title"] == "[test home] Calibre Intelligent Living - System Monitor report"
-    assert calls[0]["message"].startswith("Home Assistant: test home")
-    assert "Home Assistant: <b>test home</b>" in calls[0]["data"]["html"]
-    assert "1 low batteries" in calls[0]["message"]
-    html = calls[0]["data"]["html"]
-    assert "<h2>Low batteries (1)</h2>" in html and "5%" in html
+    assert len(uploads) == 1
+    sent = uploads[0]
+    assert sent["url"] == PULSE
+    assert sent["pulse_report"] == 1 and sent["kind"] == "manual"
+    assert sent["title"] == "[test home] Calibre Intelligent Living - System Monitor report"
+    report = sent["report"]
+    assert report["instance"] == "test home"
+    assert report["counts"]["low_batteries"] == 1 and report["low_batteries"][0]["level"] == 5
 
-    # A push notifier gets only the summary.
-    calls.clear()
-    hass.services.async_register("notify", "phone", lambda call: calls.append(dict(call.data)))
-    entry = hass.config_entries.async_entries(DOMAIN)[0]
-    hass.config_entries.async_update_entry(entry, options={**entry.options, "report_html": False})
-    assert await hass.config_entries.async_reload(entry.entry_id)
+    # Automations from before 1.16 that pass notify_action still work: it is ignored.
     await hass.services.async_call(DOMAIN, "send_report", {"notify_action": "notify.phone"}, blocking=True)
     await hass.async_block_till_done()
-    assert len(calls) == 1 and "data" not in calls[0]
+    assert len(uploads) == 2
 
 
-async def test_report_as_needed(hass: HomeAssistant) -> None:
-    calls = _capture_notify(hass)
+async def test_report_as_needed(hass: HomeAssistant, uploads) -> None:
     pct = {"device_class": "battery", "unit_of_measurement": "%"}
     hass.states.async_set("sensor.old_battery", "5", pct)
-    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me",
-                 report_daily=False, report_min_gap_hours=0)
-    assert calls == []  # what already exists is the baseline, not news
+    await _setup(hass, scan_enabled=False, report_daily=False, report_min_gap_hours=0)
+    assert uploads == []  # what already exists is the baseline, not news
 
     hass.states.async_set("sensor.new_battery", "3", pct)
     await hass.services.async_call(DOMAIN, "scan", blocking=True)
     await hass.async_block_till_done()
-    assert len(calls) == 1
-    assert "1 new issue" in calls[0]["title"]
-    assert "- Low battery: new battery 3%" in calls[0]["message"]
+    assert len(uploads) == 1
+    assert uploads[0]["kind"] == "as_needed"
+    assert "1 new issue" in uploads[0]["title"]
+    assert uploads[0]["new_items"] == ["Low battery: new battery 3% (battery type and quantity unknown)"]
 
-    # Nothing new: no second mail.
+    # Nothing new: no second report.
     await hass.services.async_call(DOMAIN, "scan", blocking=True)
     await hass.async_block_till_done()
-    assert len(calls) == 1
+    assert len(uploads) == 1
 
 
-async def test_send_report_google_mail_gets_html_message(hass: HomeAssistant) -> None:
-    calls: list[dict] = []
-    MockConfigEntry(domain="google_mail", title="me@example.com").add_to_hass(hass)
-
-    async def _handler(call) -> None:
-        calls.append(dict(call.data))
-
-    hass.services.async_register("notify", "me_example_com", _handler)
-    await _setup(hass, scan_enabled=False, report_notify_action="notify.me_example_com", report_on_new=False)
-    await hass.services.async_call(DOMAIN, "send_report", blocking=True)
-    assert calls[0]["message"].startswith("<html>")
-    assert "data" not in calls[0]
-
-
-async def test_report_during_grace_is_not_the_baseline(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
-    calls = _capture_notify(hass)
+async def test_report_during_grace_is_not_the_baseline(hass: HomeAssistant, freezer: FrozenDateTimeFactory, uploads) -> None:
     pct = {"device_class": "battery", "unit_of_measurement": "%"}
     hass.states.async_set("sensor.old_battery", "5", pct)
-    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me", report_daily=False,
+    await _setup(hass, scan_enabled=False, report_daily=False,
                  report_min_gap_hours=0, unavailable_startup_grace=30)
     await hass.services.async_call(DOMAIN, "send_report", blocking=True)  # during the grace period
-    assert len(calls) == 1
+    assert len(uploads) == 1
     hass.states.async_set("sensor.mid_battery", "4", pct)
     freezer.tick(timedelta(minutes=31))
     await hass.services.async_call(DOMAIN, "scan", blocking=True)  # first run after grace: baseline only
     await hass.async_block_till_done()
-    assert len(calls) == 1
+    # The full report after the restart goes out, but no "new issues" report.
+    assert [u["kind"] for u in uploads] == ["manual", "follow_up"]
 
 
-async def test_builtin_email(hass: HomeAssistant) -> None:
-    from unittest.mock import patch
-
-    from homeassistant.components import persistent_notification as pn
-    from homeassistant.setup import async_setup_component
-
-    assert await async_setup_component(hass, "persistent_notification", {})
-    sent: list[tuple] = []
-    hass.states.async_set("sensor.lock_battery", "5", {"device_class": "battery", "unit_of_measurement": "%"})
-    # Not set up yet: falls back to Home Assistant's notifications.
-    await _setup(hass, scan_enabled=False, report_notify_action="email", report_on_new=False,
-                 smtp_recipients=["me@example.com"])
-    with patch("custom_components.calibre_system_monitor.report_mail._smtp_send",
-               side_effect=lambda *a: sent.append(a) or {"reply": "250 OK: queued as <x@y>"}):
-        await hass.services.async_call(DOMAIN, "send_report", blocking=True)
-        await hass.async_block_till_done()
-        assert sent == []
-        notes = pn._async_get_or_create_notifications(hass)
-        assert any("E-mail not sent" in n["message"] for n in notes.values())
-
-        entry = hass.config_entries.async_entries(DOMAIN)[0]
-        hass.config_entries.async_update_entry(
-            entry,
-            options={**entry.options, "smtp_username": "u@smtp-brevo.com", "smtp_password": "key",
-                     "instance_name": "Cottage"},
-        )
-        assert await hass.config_entries.async_reload(entry.entry_id)
-        response = await hass.services.async_call(DOMAIN, "send_report", blocking=True, return_response=True)
-    assert response["email"]["reply"].startswith("250")
-    assert len(sent) == 1
-    options, subject, text, html = sent[0]
-    assert options["smtp_recipients"] == ["me@example.com"]
-    assert subject.startswith("[Cottage] Calibre Intelligent Living")
-    assert "1 low batteries" in text and "<h2>Low batteries (1)</h2>" in html
+async def test_old_email_settings_are_removed(hass: HomeAssistant, uploads) -> None:
+    entry = await _setup(hass, scan_enabled=False, report_on_new=False, report_notify_action="email",
+                         report_html=True, smtp_username="u@smtp-brevo.com", smtp_password="key",
+                         smtp_recipients=["me@example.com"])
+    for key in ("report_notify_action", "report_html", "smtp_username", "smtp_password", "smtp_recipients"):
+        assert key not in entry.options, key
+    await hass.services.async_call(DOMAIN, "send_report", blocking=True)
+    await hass.async_block_till_done()
+    assert len(uploads) == 1
 
 
 async def test_every_options_page_serializes(hass: HomeAssistant) -> None:
@@ -523,7 +480,7 @@ async def test_every_options_page_serializes(hass: HomeAssistant) -> None:
     from homeassistant.helpers import config_validation as cv
 
     entry = await _setup(hass, scan_enabled=False)
-    for page in ["site", "general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "system", "email", "heartbeat"]:
+    for page in ["site", "general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "system", "heartbeat"]:
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": page})
         assert result["type"] is FlowResultType.FORM, page
@@ -531,52 +488,25 @@ async def test_every_options_page_serializes(hass: HomeAssistant) -> None:
         hass.config_entries.options.async_abort(result["flow_id"])
 
 
-async def test_setup_with_email(hass: HomeAssistant) -> None:
-    from unittest.mock import patch
-
+async def test_setup_with_pulse_address(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.get(PULSE, text="OK")
+    aioclient_mock.get("https://pulse.example/ping/ffffffffffffffffffffffffffffffff", status=404, text="Not found")
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"instance_name": "Cottage", "battery_threshold": 20}
     )
-    email = {
-        "smtp_host": "smtp-relay.brevo.com",
-        "smtp_port": 587,
-        "smtp_encryption": "starttls",
-        "smtp_username": "login@smtp-brevo.com",
-        "smtp_password": "key",
-        "smtp_sender": "no-reply@calibreliving.ca",
-        "smtp_recipients": ["owner@example.com"],
-    }
-    target = "custom_components.calibre_system_monitor.report_mail._check_login"
-    with patch(target, side_effect=__import__("smtplib").SMTPAuthenticationError(535, b"bad")):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], email)
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "invalid_auth"}
-    with patch(target, side_effect=OSError("no route")):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], email)
-    assert result["errors"] == {"base": "cannot_connect"}
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**email, "smtp_password": ""})
-    assert result["errors"] == {"smtp_password": "password_required"}
-    with patch(target, return_value=None):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], email)
+    assert result["step_id"] == "pulse"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"heartbeat_url": "pulse.example"})
+    assert result["errors"] == {"heartbeat_url": "url_required"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"heartbeat_url": "https://pulse.example/ping/ffffffffffffffffffffffffffffffff"})
+    assert result["errors"] == {"heartbeat_url": "heartbeat_failed"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"heartbeat_url": f" {PULSE} "})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     o = result["options"]
-    assert o["report_notify_action"] == "email"
+    assert o["heartbeat_url"] == PULSE and o["heartbeat_enabled"] is True
     assert o["instance_name"] == "Cottage"
-    assert o["smtp_recipients"] == ["owner@example.com"]
-
-
-def test_branded_html_has_logo() -> None:
-    from custom_components.calibre_system_monitor.report_mail import LOGO_FILE, render_html
-
-    assert LOGO_FILE.is_file()
-    report = {
-        "instance": "Cottage", "url": None, "counts": {}, "total_issues": 0, "low_batteries": [],
-        "missing_actions": [], "missing_entities": [], "offline_devices": [], "stale_devices": [], "unavailable": [],
-    }
-    html = render_html(report, "[Cottage] report", logo_cid=True)
-    assert "cid:calibre-logo" in html and "Cottage" in html
-    assert "cid:" not in render_html(report, "x")
+    assert "status=up" in str(aioclient_mock.mock_calls[-1][1])  # the test check-in carries the status
 
 
 async def test_battery_threshold_number(hass: HomeAssistant) -> None:
@@ -598,60 +528,45 @@ async def test_battery_threshold_number(hass: HomeAssistant) -> None:
     assert hass.states.get("sensor.calibre_monitor_low_batteries").state == "2"
 
 
-async def test_report_notes_restart_grace(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
-    calls = _capture_notify(hass)
-    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me", report_on_new=False,
-                 unavailable_startup_grace=15)
+async def test_report_notes_restart_grace(hass: HomeAssistant, freezer: FrozenDateTimeFactory, uploads) -> None:
+    await _setup(hass, scan_enabled=False, report_on_new=False, unavailable_startup_grace=15)
     await hass.services.async_call(DOMAIN, "send_report", blocking=True)
     await hass.async_block_till_done()
-    assert "Note: Home Assistant restarted at" in calls[0]["message"]
-    assert "A full report follows automatically at" in calls[0]["message"]
-    assert "Just restarted." in calls[0]["data"]["html"]
+    note = uploads[0]["report"]["startup_note"]
+    assert "Home Assistant restarted at" in note and "A full report follows automatically at" in note
 
     # A second report during the grace period does not add a second follow-up.
     await hass.services.async_call(DOMAIN, "send_report", blocking=True)
     await hass.async_block_till_done()
-    assert len(calls) == 2
+    assert len(uploads) == 2
 
     # When the checks resume, the full report goes out on its own, once.
-    calls.clear()
+    uploads.clear()
     freezer.tick(timedelta(minutes=17))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert len(calls) == 1
-    assert calls[0]["title"].endswith("(full, after restart)")
-    assert "restarted" not in calls[0]["message"]
-    assert "Just restarted." not in calls[0]["data"]["html"]
+    assert len(uploads) == 1
+    assert uploads[0]["kind"] == "follow_up"
+    assert uploads[0]["title"].endswith("(full, after restart)")
+    assert not uploads[0]["report"]["startup_note"]
 
     # Outside the grace period nothing extra is scheduled.
-    calls.clear()
+    uploads.clear()
     await hass.services.async_call(DOMAIN, "send_report", blocking=True)
     freezer.tick(timedelta(minutes=30))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert len(calls) == 1
+    assert len(uploads) == 1
 
 
 async def test_options_back_and_discard(hass: HomeAssistant) -> None:
-    from unittest.mock import patch
-
-    await _setup(hass, scan_enabled=False, smtp_username="login@x", smtp_password="key", smtp_recipients=["a@b.c"])
+    await _setup(hass, scan_enabled=False)
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     before = dict(entry.options)
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["description_placeholders"]["pending"] == "No unsaved changes."
     assert "discard" in result["menu_options"]
-
-    # Going back from the e-mail page without edits does not test the login.
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "email"})
-    page = {k: entry.options[k] for k in ("smtp_host", "smtp_port", "smtp_encryption", "smtp_username",
-                                         "smtp_password", "smtp_recipients")}
-    with patch("custom_components.calibre_system_monitor.report_mail._check_login") as check:
-        result = await hass.config_entries.options.async_configure(result["flow_id"], page)
-    check.assert_not_called()
-    assert result["type"] is FlowResultType.MENU
-    assert result["description_placeholders"]["pending"] == "No unsaved changes."
 
     # A change is listed, then thrown away by "Close without saving".
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "battery"})
@@ -666,29 +581,27 @@ async def test_options_back_and_discard(hass: HomeAssistant) -> None:
     assert dict(entry.options) == before
 
 
-async def test_report_system_section(hass: HomeAssistant) -> None:
-    from unittest.mock import AsyncMock, patch
+async def test_report_system_section(hass: HomeAssistant, uploads) -> None:
+    from unittest.mock import AsyncMock
 
-    calls = _capture_notify(hass)
     hass.states.async_set("update.core", "on", {"friendly_name": "Core update"})
-    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me", report_on_new=False)
+    await _setup(hass, scan_enabled=False, report_on_new=False)
     with (
         patch("custom_components.calibre_system_monitor.sysinfo._wan_ip", AsyncMock(return_value="203.0.113.7")),
         patch("custom_components.calibre_system_monitor.sysinfo._local_ip", AsyncMock(return_value="192.168.0.10")),
     ):
         await hass.services.async_call(DOMAIN, "send_report", blocking=True)
         await hass.async_block_till_done()
-    html = calls[0]["data"]["html"]
-    assert "<h2>System</h2>" in html
-    for text in ("WAN IP", "203.0.113.7", "192.168.0.10", "RAM", "Disk", "Core update", "Home Assistant uptime"):
-        assert text in html, text
-    assert "== System ==" in calls[0]["message"]
-    # No backup sensor in the test: flagged, and summarised near the top.
-    assert "Last backup: none found" in calls[0]["message"]
-    assert "System needs attention." in html and 'class="lv-warn"' in html
+    system = uploads[0]["report"]["system"]
+    text = str(system)
+    for word in ("WAN IP", "203.0.113.7", "192.168.0.10", "RAM", "Disk", "Core update", "Home Assistant uptime"):
+        assert word in text, word
+    # No backup sensor in the test: flagged amber.
+    backup = next(r for r in system if r["label"] == "Last backup")
+    assert backup["value"] == "none found" and backup["level"] == "warn"
 
     # Both switches off: no lookup and no section.
-    calls.clear()
+    uploads.clear()
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     hass.config_entries.async_update_entry(entry, options={**entry.options, "report_wan_ip": False})
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -696,14 +609,13 @@ async def test_report_system_section(hass: HomeAssistant) -> None:
         await hass.services.async_call(DOMAIN, "send_report", blocking=True)
         await hass.async_block_till_done()
     wan.assert_not_called()
-    assert "WAN IP" not in calls[0]["data"]["html"]
-    calls.clear()
+    assert "WAN IP" not in str(uploads[0]["report"]["system"])
+    uploads.clear()
     hass.config_entries.async_update_entry(entry, options={**entry.options, "report_system_info": False})
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.services.async_call(DOMAIN, "send_report", blocking=True)
     await hass.async_block_till_done()
-    assert "<h2>System</h2>" not in calls[0]["data"]["html"]
-
+    assert "system" not in uploads[0]["report"]
 
 
 def test_system_levels() -> None:
@@ -756,29 +668,24 @@ async def test_system_thresholds_are_options(hass: HomeAssistant) -> None:
     assert entry.options["sys_disk_warn"] == 70 and entry.options["sys_backup_bad_days"] == 14
 
 
-async def test_report_repairs_section(hass: HomeAssistant) -> None:
+async def test_report_repairs_section(hass: HomeAssistant, uploads) -> None:
     from homeassistant.helpers import issue_registry as ir
 
-    calls = _capture_notify(hass)
     ir.async_create_issue(hass, "test", "old_thing", is_fixable=False, severity=ir.IssueSeverity.ERROR,
                           translation_key="old_thing_removed")
     ir.async_create_issue(hass, "test", "ignored", is_fixable=False, severity=ir.IssueSeverity.WARNING,
                           translation_key="ignored_issue")
     ir.async_ignore_issue(hass, "test", "ignored", True)
-    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me", report_on_new=False)
+    await _setup(hass, scan_enabled=False, report_on_new=False)
     await hass.services.async_call(DOMAIN, "send_report", blocking=True)
     await hass.async_block_till_done()
-    html = calls[0]["data"]["html"]
-    assert "<h2>Repairs (1)</h2>" in html
-    assert "old thing removed" in html and "ignored issue" not in html
-    assert html.index("<h2>Repairs (1)</h2>") < html.index("<h2>System</h2>")
-    assert "== Repairs (1) ==" in calls[0]["message"]
-    assert "Repairs:" not in html.split("<h2>System</h2>")[1]
+    repairs = uploads[0]["report"]["repairs"]
+    assert [r["title"] for r in repairs] == ["old thing removed"]
+    assert repairs[0]["severity"] == "error"
 
 
 async def test_battery_type_and_quantity_unknowns(hass: HomeAssistant) -> None:
     from custom_components.calibre_system_monitor.coordinator import battery_kind
-    from custom_components.calibre_system_monitor.report_mail import render_html
 
     pct = {"device_class": "battery", "unit_of_measurement": "%"}
     ce, a = _device(hass, "zha_fake", "a", "Both known")
@@ -812,36 +719,16 @@ async def test_battery_type_and_quantity_unknowns(hass: HomeAssistant) -> None:
     assert battery_kind(batt["No Battery Notes"]) == "battery type and quantity unknown"
     assert battery_kind(batt["Unknown type"]) == "3× battery type unknown"
 
-    report = {"instance": "x", "url": None, "counts": {}, "total_issues": 1, "low_batteries": list(batt.values()),
-              "missing_actions": [], "missing_entities": [], "offline_devices": [], "stale_devices": [], "unavailable": []}
-    html = render_html(report, "t")
-    assert "<td>CR2032</td><td>Unknown</td>" in html
-    assert "<td>Unknown</td><td>Unknown</td>" in html
-    assert "<td>AA</td><td>4</td>" in html
 
-
-async def test_send_report_button(hass: HomeAssistant) -> None:
-    calls = _capture_notify(hass)
-    await _setup(hass, scan_enabled=False, report_notify_action="notify.email_me", report_on_new=False)
+async def test_send_report_button(hass: HomeAssistant, uploads) -> None:
+    await _setup(hass, scan_enabled=False, report_on_new=False)
     assert hass.states.get("button.calibre_monitor_send_report_now") is not None
     await hass.services.async_call(
         "button", "press", {"entity_id": "button.calibre_monitor_send_report_now"}, blocking=True
     )
     await hass.async_block_till_done()
-    assert len(calls) == 1
-    assert calls[0]["title"].startswith("[test home]")
-
-
-def test_new_items_at_the_bottom() -> None:
-    from custom_components.calibre_system_monitor.report_mail import render_html
-
-    report = {"instance": "x", "url": None, "counts": {}, "total_issues": 1, "missing_actions": [],
-              "missing_entities": [], "offline_devices": [], "stale_devices": [], "unavailable": [],
-              "low_batteries": [{"level": 5, "device": "Lock", "entity_id": "sensor.lock_battery"}],
-              "system": [{"label": "RAM", "value": "1 GB", "level": "ok"}]}
-    html = render_html(report, "t", new_items=["Low battery: Lock 5%"])
-    new, batt, system, foot = (html.index(t) for t in ("New since the last report", "<h2>Low batteries", "<h2>System", 'class="foot"'))
-    assert batt < system < new < foot
+    assert len(uploads) == 1
+    assert uploads[0]["kind"] == "manual" and uploads[0]["title"].startswith("[test home]")
 
 
 def test_heartbeat_build_url() -> None:
@@ -851,6 +738,8 @@ def test_heartbeat_build_url() -> None:
     url = build_url(kuma, "down", "2 offline", 42)
     assert url.startswith("https://kuma.example/api/push/abc123?")
     assert "status=down" in url and "msg=2+offline" in url and "ping=42" in url
+    pulse = build_url(PULSE, "down", "2 offline", 42)
+    assert pulse.startswith(PULSE + "?") and "status=down" in pulse and "msg=2+offline" in pulse
     other = "https://hc-ping.com/1234-5678"
     assert build_url(other, "down", "x", 5) == other
 
@@ -914,8 +803,6 @@ async def test_heartbeat_options_page(hass: HomeAssistant, aioclient_mock) -> No
 
 
 async def test_site_name_page(hass: HomeAssistant) -> None:
-    from custom_components.calibre_system_monitor.report_mail import render_html
-
     entry = await _setup(hass, scan_enabled=False, instance_name="Old")
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "site"})
@@ -924,7 +811,53 @@ async def test_site_name_page(hass: HomeAssistant) -> None:
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "save"})
     assert entry.options["instance_name"] == "215 Rynard Dr"
 
-    report = {"counts": {}, "total_issues": 0, "low_batteries": [], "stale_devices": [], "offline_devices": [],
-              "unavailable": [], "missing_entities": [], "missing_actions": [], "instance": "215 Rynard Dr"}
-    html = render_html(report, "[215 Rynard Dr] Big title")
-    assert "Big title" not in html and "<h1>" not in html and "215 Rynard Dr" in html
+
+async def test_upload_posts_gzipped_json_to_the_pulse_address(hass: HomeAssistant, aioclient_mock) -> None:
+    import gzip
+    import json
+
+    from custom_components.calibre_system_monitor.report_upload import async_upload, build_envelope
+
+    aioclient_mock.post(PULSE, text="OK (report saved)")
+    envelope = build_envelope({"total_issues": 0, "counts": {}}, "daily", "[Home] report", [], "1.16.0")
+    result = await async_upload(hass, PULSE + "?status=up&msg=OK", envelope)
+    assert result["uploaded"] is True
+    method, url, data, headers = aioclient_mock.mock_calls[-1][:4]
+    assert method == "POST" and str(url) == PULSE  # heartbeat query removed
+    assert headers["Content-Type"] == "application/gzip"
+    sent = json.loads(gzip.decompress(data))
+    assert sent["pulse_report"] == 1 and sent["kind"] == "daily" and sent["integration_version"] == "1.16.0"
+
+
+async def test_upload_failure_is_silent(hass: HomeAssistant, aioclient_mock) -> None:
+    from homeassistant.components import persistent_notification as pn
+    from homeassistant.setup import async_setup_component
+
+    from custom_components.calibre_system_monitor import report_upload
+
+    assert await async_setup_component(hass, "persistent_notification", {})
+    envelope = report_upload.build_envelope({"total_issues": 0}, "daily", "t", [], None)
+
+    aioclient_mock.post(PULSE, status=404, text="Not found")
+    result = await report_upload.async_upload(hass, PULSE, envelope)
+    assert result == {"uploaded": False, "error": "HTTP 404: Not found"}
+    assert aioclient_mock.call_count == 1  # a wrong address isn't retried
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(PULSE, status=503, text="Temporarily unavailable")
+    with patch.object(report_upload, "RETRY_DELAYS", (0, 0, 0)):
+        result = await report_upload.async_upload(hass, PULSE, envelope)
+    assert result["uploaded"] is False and aioclient_mock.call_count == 3
+
+    assert (await report_upload.async_upload(hass, "", envelope))["uploaded"] is False
+    assert pn._async_get_or_create_notifications(hass) == {}
+
+
+async def test_failed_upload_shows_on_heartbeat_sensor(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.get(PULSE, text="OK")
+    aioclient_mock.post(PULSE, status=404, text="Not found")
+    await _setup(hass, scan_enabled=False, report_on_new=False, heartbeat_enabled=True, heartbeat_url=PULSE)
+    await hass.services.async_call(DOMAIN, "send_report", blocking=True)  # does not raise
+    await hass.async_block_till_done()
+    attrs = hass.states.get("sensor.calibre_monitor_last_heartbeat").attributes
+    assert attrs["last_report_uploaded"] is False and "404" in attrs["last_report_error"]

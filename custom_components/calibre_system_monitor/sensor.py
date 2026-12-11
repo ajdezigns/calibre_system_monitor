@@ -158,7 +158,7 @@ class HealthSensor(SystemMonitorEntity, SensorEntity):
 
 
 class HeartbeatSensor(SystemMonitorEntity, SensorEntity):
-    """When the monitoring URL last answered; attributes say what was sent and any error."""
+    """When Pulse last answered the heartbeat; attributes say what was sent, any error, and the last report upload."""
 
     platform_domain = "sensor"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
@@ -177,4 +177,7 @@ class HeartbeatSensor(SystemMonitorEntity, SensorEntity):
             "message_sent": hb.last_message,
             "error": hb.last_error,
             "interval_minutes": self.coordinator.options[CONF_HEARTBEAT_INTERVAL],
+            "last_report_upload": self.coordinator.last_upload_at.isoformat() if self.coordinator.last_upload_at else None,
+            "last_report_uploaded": (self.coordinator.last_upload or {}).get("uploaded"),
+            "last_report_error": (self.coordinator.last_upload or {}).get("error"),
         }

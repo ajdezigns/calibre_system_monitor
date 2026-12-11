@@ -9,28 +9,18 @@
           "battery_threshold": "Low battery threshold"
         },
         "data_description": {
-          "instance_name": "Shown in every report and e-mail subject so you know which Home Assistant it came from, e.g. Calibre Office.",
+          "instance_name": "Shown on every report in Pulse so you know which Home Assistant it came from, e.g. Calibre Office.",
           "battery_threshold": "Default 10 %. A battery below this level is reported. Change it any time with the Low battery threshold control on the System Monitor device, or under Configure."
         }
       },
-      "email": {
-        "title": "Report e-mail",
-        "description": "Where the daily and as-needed reports are sent. For Brevo: in Brevo go to SMTP & API → SMTP. Use the SMTP login shown there as Username and generate an SMTP key as Password. The sender must be an address you verified in Brevo (Senders, domains & dedicated IPs). Leave Username empty to skip e-mail for now; reports then appear as notifications in Home Assistant and you can add e-mail later under Configure.",
+      "pulse": {
+        "title": "Pulse",
+        "description": "Paste this customer's check-in address from Pulse (the customer's page, under Check-in address). This Home Assistant then checks in every minute and uploads its daily and as-needed reports to the same address. Leave it empty to add it later under Configure → Pulse.",
         "data": {
-          "smtp_host": "Server",
-          "smtp_port": "Port",
-          "smtp_encryption": "Encryption",
-          "smtp_username": "Username (SMTP login)",
-          "smtp_password": "Password (SMTP key)",
-          "smtp_sender": "From address",
-          "smtp_sender_name": "From name",
-          "smtp_recipients": "Send to"
+          "heartbeat_url": "Pulse address"
         },
         "data_description": {
-          "smtp_host": "Brevo: smtp-relay.brevo.com",
-          "smtp_port": "Brevo: 587 with STARTTLS (or 465 with TLS).",
-          "smtp_sender": "Must be verified in Brevo. Leave empty to use the username.",
-          "smtp_recipients": "One or more addresses."
+          "heartbeat_url": "Looks like https://pulse.calibreliving.ca/ping/… It is tested when you continue."
         }
       }
     },
@@ -39,10 +29,8 @@
       "single_instance_allowed": "System Monitor is already set up."
     },
     "error": {
-      "cannot_connect": "Could not connect to the e-mail server. Check the server, port and encryption.",
-      "invalid_auth": "The e-mail server rejected the username or password (SMTP key).",
-      "password_required": "Enter the password (SMTP key) for this username.",
-      "recipients_required": "Enter at least one address to send the report to."
+      "url_required": "Enter the address, starting with https://.",
+      "heartbeat_failed": "Pulse did not accept this address (no answer or not found). Check that it was copied in full and that Home Assistant can reach the internet."
     }
   },
   "options": {
@@ -51,18 +39,17 @@
         "title": "System Monitor options",
         "menu_options": {
           "site": "Site name",
+          "heartbeat": "Pulse (check-in address)",
           "general": "Exclusions and timing (all checks)",
           "optin": "Opt-in integrations (MQTT)",
           "unavailable": "Unavailable entities",
           "stale": "Stale devices (stopped reporting)",
           "battery": "Low batteries",
           "config_scan": "Configuration scan",
-          "save": "Save and close",
-          "report": "Report e-mail (daily / as needed)",
-          "email": "E-mail server (Brevo / SMTP)",
-          "discard": "Close without saving",
+          "report": "Reports (daily / as needed)",
           "system": "System diagnostics (thresholds)",
-          "heartbeat": "Heartbeat (Uptime Kuma / monitoring URL)"
+          "save": "Save and close",
+          "discard": "Close without saving"
         },
         "description": "Open a section, change what you need and press **Back to menu**. Changes are kept while you move between sections and are saved only with **Save and close**. Close without saving (or the X) discards them.\n\n{pending}"
       },
@@ -184,46 +171,21 @@
         "submit": "Back to menu"
       },
       "report": {
-        "title": "Report e-mail",
-        "description": "Sends the report by e-mail or through a notify action. To use e-mail, pick \"E-mail (built-in sender)\" under Send with, then fill in the E-mail server page. Until that is done, reports go to Home Assistant's notifications.",
+        "title": "Reports",
+        "description": "Reports are uploaded to Pulse, to the address on the Pulse page, and appear on the customer's page there. If Pulse can't be reached the report is skipped quietly.",
         "data": {
-          "report_notify_action": "Send with",
-          "report_title": "Subject",
+          "report_title": "Report title",
           "report_daily": "Send a daily report",
           "report_time": "Daily report time",
           "report_skip_if_clean": "Skip the daily report when there are no issues",
           "report_on_new": "Also send when new issues appear (as needed)",
           "report_new_categories": "New issues that trigger a report",
           "report_min_gap_hours": "At most one 'as needed' report every",
-          "report_html": "Formatted (HTML) e-mail",
-          "report_include_unavailable": "Include unavailable entities in the e-mail"
+          "report_include_unavailable": "Include unavailable entities in the report"
         },
         "data_description": {
-          "report_notify_action": "E-mail (built-in sender) uses the E-mail server page. You can also pick a notify action, for example a phone; it gets a short summary when HTML is off.",
           "report_on_new": "Each new issue is reported once. If it clears and comes back, it is reported again.",
-          "report_min_gap_hours": "New issues found sooner wait and go out together in the next report.",
-          "report_html": "Turn off for push notifications: they then get a short summary."
-        },
-        "submit": "Back to menu"
-      },
-      "email": {
-        "title": "E-mail server",
-        "description": "For Brevo: in Brevo go to SMTP & API → SMTP. Use the SMTP login shown there as Username and generate an SMTP key as Password. The sender must be an address you verified in Brevo (Senders, domains & dedicated IPs).",
-        "data": {
-          "smtp_host": "Server",
-          "smtp_port": "Port",
-          "smtp_encryption": "Encryption",
-          "smtp_username": "Username (SMTP login)",
-          "smtp_password": "Password (SMTP key)",
-          "smtp_sender": "From address",
-          "smtp_sender_name": "From name",
-          "smtp_recipients": "Send to"
-        },
-        "data_description": {
-          "smtp_host": "Brevo: smtp-relay.brevo.com",
-          "smtp_port": "Brevo: 587 with STARTTLS (or 465 with TLS).",
-          "smtp_sender": "Must be verified in Brevo. Leave empty to use the username.",
-          "smtp_recipients": "One or more addresses."
+          "report_min_gap_hours": "New issues found sooner wait and go out together in the next report."
         },
         "submit": "Back to menu"
       },
@@ -257,19 +219,19 @@
         }
       },
       "heartbeat": {
-        "title": "Heartbeat",
-        "description": "Calls a monitoring URL every few minutes, so an outside service (for example an Uptime Kuma push monitor) alerts you when this Home Assistant or its internet stops. For Uptime Kuma, create a monitor of type Push, copy its Push URL here and set the monitor's heartbeat interval a little longer than the interval below. The URL is tested when you change it.",
+        "title": "Pulse",
+        "description": "This customer's check-in address from Pulse (the customer's page, under Check-in address). The heartbeat calls it every few minutes so Pulse knows this Home Assistant is running, and reports are uploaded to the same address. The address is tested when you change it.",
         "submit": "Back to menu",
         "data": {
           "heartbeat_enabled": "Send a heartbeat",
-          "heartbeat_url": "Monitoring URL",
+          "heartbeat_url": "Pulse address",
           "heartbeat_interval": "Every",
-          "heartbeat_down_categories": "Report as down when there are"
+          "heartbeat_down_categories": "Tell Pulse it's down when there are"
         },
         "data_description": {
-          "heartbeat_url": "For Uptime Kuma: https://your-kuma/api/push/<token>?status=up&msg=OK&ping= — the status, message (a short summary of the issues) and response time are filled in. Any other URL is called as it is.",
-          "heartbeat_interval": "Minutes between calls. Set the monitor to expect one a bit less often, for example 2 minutes here and 3 in Uptime Kuma, or Uptime Kuma's retries above 0.",
-          "heartbeat_down_categories": "Leave empty to always report up while Home Assistant runs (alerts only when it stops). Pick categories, for example Offline devices, to also mark the monitor down when there are issues of that kind (Uptime Kuma push URLs only)."
+          "heartbeat_url": "Looks like https://pulse.calibreliving.ca/ping/… Reports are uploaded here even when the heartbeat is off.",
+          "heartbeat_interval": "Minutes between check-ins. Keep it shorter than the customer's allowed gap in Pulse (1 minute is ideal).",
+          "heartbeat_down_categories": "Leave empty to always say up while Home Assistant runs. Pick categories, for example Offline devices, to send down with a short summary; Pulse shows it on the customer's card."
         }
       },
       "site": {
@@ -285,13 +247,9 @@
       }
     },
     "error": {
-      "cannot_connect": "Could not connect to the e-mail server. Check the server, port and encryption.",
-      "invalid_auth": "The e-mail server rejected the username or password (SMTP key).",
-      "password_required": "Enter the password (SMTP key) for this username.",
-      "recipients_required": "Enter at least one address to send the report to.",
       "red_below_amber": "The red limit must be at or above the amber limit.",
-      "url_required": "Enter the URL, starting with http:// or https://.",
-      "heartbeat_failed": "Calling this URL failed (no answer, an error, or a wrong push token). Check the URL and that Home Assistant can reach it."
+      "url_required": "Enter the address, starting with https://.",
+      "heartbeat_failed": "Pulse did not accept this address (no answer or not found). Check that it was copied in full and that Home Assistant can reach the internet."
     },
     "abort": {
       "discarded": "Closed without saving. No settings were changed."
@@ -373,13 +331,7 @@
     },
     "send_report": {
       "name": "Send report",
-      "description": "Runs every check and sends the report now, the same way as the daily report.",
-      "fields": {
-        "notify_action": {
-          "name": "Notify action",
-          "description": "Send with this notify action instead of the one in the options."
-        }
-      }
+      "description": "Runs every check and uploads the full report to Pulse now, the same way as the daily report."
     }
   },
   "selector": {
@@ -391,13 +343,6 @@
         "missing_entity": "Missing entities in config",
         "missing_action": "Missing actions in config",
         "unavailable": "Unavailable entities (noisy)"
-      }
-    },
-    "smtp_encryption": {
-      "options": {
-        "starttls": "STARTTLS (port 587)",
-        "tls": "TLS (port 465)",
-        "none": "None"
       }
     }
   }

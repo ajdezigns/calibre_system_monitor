@@ -19,7 +19,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN, SERVICE_REPORT, SERVICE_SCAN, SERVICE_SEND_REPORT
+from .const import DOMAIN, LEGACY_OPTIONS, SERVICE_REPORT, SERVICE_SCAN, SERVICE_SEND_REPORT
 from .coordinator import SystemMonitorCoordinator, build_report, report_text
 
 _LOGGER = logging.getLogger(__name__)
@@ -97,7 +97,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         return None
 
     async def _send_report(call: ServiceCall) -> ServiceResponse:
-        result = await _coordinator(hass).async_send_report(action=call.data.get(ATTR_NOTIFY_ACTION))
+        """Upload the full report to Pulse now (same as the Send report now button)."""
+        result = await _coordinator(hass).async_send_report()
         return result if call.return_response else None
 
     hass.services.async_register(DOMAIN, SERVICE_SCAN, _scan)
@@ -105,6 +106,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         DOMAIN,
         SERVICE_SEND_REPORT,
         _send_report,
+        # notify_action is accepted (and ignored) so automations from before 1.16 keep working.
         schema=vol.Schema({vol.Optional(ATTR_NOTIFY_ACTION): cv.string}),
         supports_response=SupportsResponse.OPTIONAL,
     )
@@ -120,6 +122,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: SystemMonitorConfigEntry) -> bool:
     """Set up Calibre Intelligent Living - System Monitor from a config entry."""
+    # Reports go to Pulse since 1.16: drop the old e-mail settings (including the SMTP key).
+    if any(key in entry.options for key in LEGACY_OPTIONS):
+        hass.config_entries.async_update_entry(
+            entry, options={k: v for k, v in entry.options.items() if k not in LEGACY_OPTIONS}
+        )
     coordinator = SystemMonitorCoordinator(hass, entry)
     await coordinator.async_load()
     await coordinator.async_config_entry_first_refresh()

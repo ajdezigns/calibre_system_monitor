@@ -31,11 +31,11 @@ class ScanButton(SystemMonitorEntity, ButtonEntity):
 
 
 class SendReportButton(SystemMonitorEntity, ButtonEntity):
-    """Send the full report now, the same way as the daily one."""
+    """Upload the full report to Pulse now, the same way as the daily one."""
 
     platform_domain = "button"
     _attr_entity_category = EntityCategory.CONFIG
 
     async def async_press(self) -> None:
-        # Errors (e.g. a rejected e-mail login) are raised so the UI shows them.
+        # An upload that fails is dropped quietly (see report_upload.py).
         await self.coordinator.async_send_report()

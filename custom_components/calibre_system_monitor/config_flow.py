@@ -33,7 +33,6 @@ from homeassistant.helpers.selector import (
     TimeSelector,
 )
 
-from .report_mail import async_validate_email
 from .const import (
     CONF_BATTERY_ENABLED,
     CONF_BATTERY_EXCLUDE_DEVICES,
@@ -56,9 +55,7 @@ from .const import (
     CONF_OPTIN_DEVICES,
     CONF_OPTIN_ENTITIES,
     CONF_OPTIN_INTEGRATIONS,
-    CONF_REPORT_ACTION,
     CONF_REPORT_DAILY,
-    CONF_REPORT_HTML,
     CONF_REPORT_INCLUDE_UNAVAILABLE,
     CONF_REPORT_SYSTEM_INFO,
     CONF_REPORT_WAN_IP,
@@ -77,14 +74,6 @@ from .const import (
     CONF_SCAN_IGNORED_FILES,
     CONF_SCAN_INTERVAL_HOURS,
     CONF_SCAN_SKIP_DISABLED_AUTOMATIONS,
-    CONF_SMTP_ENCRYPTION,
-    CONF_SMTP_HOST,
-    CONF_SMTP_PASSWORD,
-    CONF_SMTP_PORT,
-    CONF_SMTP_RECIPIENTS,
-    CONF_SMTP_SENDER,
-    CONF_SMTP_SENDER_NAME,
-    CONF_SMTP_USERNAME,
     CONF_STALE_BATTERY_HOURS,
     CONF_STALE_ENABLED,
     CONF_STALE_EXCLUDE_DEVICES,
@@ -102,9 +91,7 @@ from .const import (
     DEFAULT_OPTIONS,
     DOMAIN,
     NAME,
-    REPORT_ACTION_EMAIL,
     REPORT_CATEGORIES,
-    SMTP_ENCRYPTIONS,
     TIER_COUNT,
 )
 
@@ -127,36 +114,6 @@ def _multi_select(options: list[str]) -> SelectSelector:
     return SelectSelector(
         SelectSelectorConfig(options=sorted(set(options)), multiple=True, custom_value=True, sort=True)
     )
-
-
-def _email_schema() -> dict:
-    return {
-        vol.Required(CONF_SMTP_HOST): TextSelector(),
-        vol.Required(CONF_SMTP_PORT): _num(1, 65535),
-        vol.Required(CONF_SMTP_ENCRYPTION): SelectSelector(
-            SelectSelectorConfig(options=list(SMTP_ENCRYPTIONS), translation_key="smtp_encryption")
-        ),
-        vol.Optional(CONF_SMTP_USERNAME): TextSelector(),
-        vol.Optional(CONF_SMTP_PASSWORD): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
-        vol.Optional(CONF_SMTP_SENDER): TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL)),
-        vol.Optional(CONF_SMTP_SENDER_NAME): TextSelector(),
-        vol.Optional(CONF_SMTP_RECIPIENTS): TextSelector(
-            TextSelectorConfig(type=TextSelectorType.EMAIL, multiple=True)
-        ),
-    }
-
-
-async def _email_errors(hass, values: dict[str, Any]) -> dict[str, str]:
-    """Test the login when one is given; returns form errors."""
-    if not values.get(CONF_SMTP_USERNAME):
-        return {}
-    if not values.get(CONF_SMTP_PASSWORD):
-        return {CONF_SMTP_PASSWORD: "password_required"}
-    if not values.get(CONF_SMTP_RECIPIENTS):
-        return {CONF_SMTP_RECIPIENTS: "recipients_required"}
-    if error := await async_validate_email(hass, values):
-        return {"base": error}
-    return {}
 
 
 async def _test_heartbeat(hass, url: str) -> bool:
@@ -191,7 +148,7 @@ class SystemMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._options[CONF_INSTANCE_NAME] = str(user_input.get(CONF_INSTANCE_NAME) or "").strip()
             self._options[CONF_BATTERY_THRESHOLD] = user_input[CONF_BATTERY_THRESHOLD]
-            return await self.async_step_email()
+            return await self.async_step_pulse()
         schema = vol.Schema(
             {
                 vol.Optional(CONF_INSTANCE_NAME): TextSelector(),
@@ -209,21 +166,23 @@ class SystemMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
         )
 
-    async def async_step_email(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Step 2: where the report e-mail goes (optional)."""
+    async def async_step_pulse(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Step 2: this customer's Pulse address (optional). Heartbeat and reports both use it."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            values = {**self._options, **user_input}
-            errors = await _email_errors(self.hass, values)
+            url = str(user_input.get(CONF_HEARTBEAT_URL) or "").strip()
+            values = {**self._options, CONF_HEARTBEAT_URL: url, CONF_HEARTBEAT_ENABLED: bool(url)}
+            if url and not url.lower().startswith(("http://", "https://")):
+                errors[CONF_HEARTBEAT_URL] = "url_required"
+            elif url and not await _test_heartbeat(self.hass, url):
+                errors[CONF_HEARTBEAT_URL] = "heartbeat_failed"
             if not errors:
-                values[CONF_REPORT_ACTION] = (
-                    REPORT_ACTION_EMAIL if values.get(CONF_SMTP_USERNAME) else DEFAULT_OPTIONS[CONF_REPORT_ACTION]
-                )
                 return self.async_create_entry(title=NAME, data={}, options=values)
         return self.async_show_form(
-            step_id="email",
+            step_id="pulse",
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(_email_schema()), user_input or self._options
+                vol.Schema({vol.Optional(CONF_HEARTBEAT_URL): TextSelector(TextSelectorConfig(type=TextSelectorType.URL))}),
+                user_input or {},
             ),
             errors=errors,
         )
@@ -241,11 +200,10 @@ SECTION_NAMES = {
     "stale": "Stale devices",
     "battery": "Low batteries",
     "config_scan": "Configuration scan",
-    "report": "Report e-mail",
+    "report": "Reports",
     "system": "System diagnostics",
-    "heartbeat": "Heartbeat",
+    "heartbeat": "Pulse",
     "site": "Site name",
-    "email": "E-mail server",
 }
 
 
@@ -271,8 +229,8 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
         return self.async_show_menu(
             step_id="init",
             menu_options=[
-                "site", "general", "optin", "unavailable", "stale", "battery", "config_scan", "report", "system",
-                "email", "heartbeat", "save", "discard",
+                "site", "heartbeat", "general", "optin", "unavailable", "stale", "battery", "config_scan", "report",
+                "system", "save", "discard",
             ],
             description_placeholders={"pending": pending},
         )
@@ -397,17 +355,9 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
         )
 
     async def async_step_report(self, user_input=None) -> ConfigFlowResult:
-        notify = [f"notify.{svc}" for svc in self.hass.services.async_services_for_domain("notify")]
-        notify.append("persistent_notification.create")
-        choices = [{"value": REPORT_ACTION_EMAIL, "label": "E-mail (built-in sender, e.g. Brevo)"}] + [
-            {"value": n, "label": n} for n in sorted(set(notify))
-        ]
         return await self._page(
             "report",
             {
-                vol.Required(CONF_REPORT_ACTION): SelectSelector(
-                    SelectSelectorConfig(options=choices, custom_value=True)
-                ),
                 vol.Required(CONF_REPORT_TITLE): TextSelector(),
                 vol.Required(CONF_REPORT_DAILY): _BOOL,
                 vol.Required(CONF_REPORT_TIME): TimeSelector(),
@@ -419,7 +369,6 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                     )
                 ),
                 vol.Required(CONF_REPORT_MIN_GAP): _num(0, 168, 0.5, "h"),
-                vol.Required(CONF_REPORT_HTML): _BOOL,
                 vol.Required(CONF_REPORT_INCLUDE_UNAVAILABLE): _BOOL,
             },
             user_input,
@@ -490,18 +439,3 @@ class SystemMonitorOptionsFlow(OptionsFlowWithReload):
                     errors=errors,
                 )
         return await self._page("heartbeat", schema, user_input)
-
-    async def async_step_email(self, user_input=None) -> ConfigFlowResult:
-        login_keys = (CONF_SMTP_HOST, CONF_SMTP_PORT, CONF_SMTP_ENCRYPTION, CONF_SMTP_USERNAME, CONF_SMTP_PASSWORD)
-        # Only test the login when it changed, so "Back to menu" without edits is instant.
-        if user_input is not None and any(user_input.get(k) != self.opts.get(k) for k in login_keys if k in user_input):
-            errors = await _email_errors(self.hass, {**self.opts, **user_input})
-            if errors:
-                return self.async_show_form(
-                    step_id="email",
-                    data_schema=self.add_suggested_values_to_schema(
-                        vol.Schema(_email_schema()), {**self.opts, **user_input}
-                    ),
-                    errors=errors,
-                )
-        return await self._page("email", _email_schema(), user_input)

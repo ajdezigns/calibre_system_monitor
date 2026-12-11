@@ -35,12 +35,11 @@ from .const import (
     CAT_STALE,
     CAT_UNAVAILABLE,
     CONF_BATTERY_ENABLED,
+    CONF_HEARTBEAT_URL,
     CONF_INSTANCE_NAME,
     CONF_OPTIN_DASHBOARDS,
     CONF_OPTIN_INTEGRATIONS,
-    CONF_REPORT_ACTION,
     CONF_REPORT_DAILY,
-    CONF_REPORT_HTML,
     CONF_REPORT_INCLUDE_UNAVAILABLE,
     CONF_REPORT_SYSTEM_INFO,
     CONF_REPORT_WAN_IP,
@@ -64,9 +63,8 @@ from .const import (
     DEFAULT_OPTIONS,
     DOMAIN,
     EVENT_NEW_ISSUE,
-    REPORT_ACTION_EMAIL,
 )
-from .report_mail import EmailNotConfigured, async_send, async_send_email, summary_text
+from .report_upload import async_upload, build_envelope
 
 from .heartbeat import Heartbeat
 from .sysinfo import async_collect as async_collect_system, async_repairs
@@ -134,7 +132,8 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         self._ready = False
         self.heartbeat = Heartbeat(hass, self)
         self._follow_up = None  # cancels the pending after-restart report
-        self._follow_up_action: str | None = None
+        self.last_upload: dict[str, Any] | None = None  # result of the last report upload
+        self.last_upload_at: datetime | None = None
         self._ha_started: datetime | None = None
         self._scan: ScanResult | None = None
         self._last_scan: datetime | None = None
@@ -415,12 +414,10 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         labels = [issue_label(*items[k]) for k in new]
         self.hass.async_create_task(self._send(data, labels, mark=set(new), as_needed=True))
 
-    async def async_send_report(
-        self, scheduled: bool = False, action: str | None = None, follow_up: bool = False
-    ) -> dict[str, Any] | None:
-        """Run the checks and send the full report now. Returns False if skipped."""
+    async def async_send_report(self, scheduled: bool = False, follow_up: bool = False) -> dict[str, Any] | None:
+        """Run the checks and upload the full report to Pulse now. Returns None if skipped."""
         if not follow_up:
-            self._schedule_follow_up(action)
+            self._schedule_follow_up()
         self._sending = True  # no "as needed" mail while this one is prepared
         try:
             await self.async_request_scan()
@@ -434,25 +431,25 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         new = sorted(keys - (self._notified or set())) if self._notified is not None else []
         items = issue_items(data)
         labels = [issue_label(c, items[(c, i)]) for c, i in (k.split(":", 1) for k in new) if (c, i) in items]
+        kind = "follow_up" if follow_up else "daily" if scheduled else "manual"
         return await self._send(
-            data, labels, mark=keys, as_needed=False, action=action,
-            raise_errors=not scheduled and not follow_up, follow_up=follow_up,
+            data, labels, mark=keys, as_needed=False, kind=kind,
+            raise_errors=not scheduled and not follow_up,
         )
 
     @callback
-    def _schedule_follow_up(self, action: str | None) -> None:
+    def _schedule_follow_up(self) -> None:
         """A report made while unavailable checks are paused gets a full one when they resume."""
         resume = self._grace_ends()
         if resume is None:
             return
-        self._follow_up_action = action
         if self._follow_up is not None:
             return  # one follow-up covers every report sent during this restart
 
         async def _go(_now: datetime) -> None:
             self._follow_up = None
             try:
-                await self.async_send_report(action=self._follow_up_action, follow_up=True)
+                await self.async_send_report(follow_up=True)
             except Exception:  # noqa: BLE001 - never let a background send crash
                 _LOGGER.exception("The full report after the restart could not be sent")
 
@@ -479,14 +476,16 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
         new_labels: list[str],
         mark: set[str],
         as_needed: bool,
-        action: str | None = None,
+        kind: str = "manual",
         raise_errors: bool = False,
-        follow_up: bool = False,
     ) -> dict[str, Any] | None:
+        """Build the report and upload it to Pulse. An upload that fails is dropped quietly."""
         o = self.options
         self._sending = True
         try:
             report = build_report(data)
+            if not o[CONF_REPORT_INCLUDE_UNAVAILABLE]:
+                report["unavailable"] = []
             report["instance"] = self.instance_name
             report["url"] = self._instance_url()
             report["startup_note"] = self.startup_note()
@@ -498,43 +497,23 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
                 )
             title = f"[{report['instance']}] {o[CONF_REPORT_TITLE]}"
             if as_needed:
+                kind = "as_needed"
                 title = f"{title}: {len(new_labels)} new issue(s)"
-            elif follow_up:
+            elif kind == "follow_up":
                 title = f"{title} (full, after restart)"
-            kwargs = {
-                "full_text": report_text(report),
-                "html": o[CONF_REPORT_HTML],
-                "include_unavailable": o[CONF_REPORT_INCLUDE_UNAVAILABLE],
-                "new_items": new_labels,
-            }
-            target = action or o[CONF_REPORT_ACTION]
-            result: dict[str, Any] = {"sent_with": target}
-            if target == REPORT_ACTION_EMAIL:
-                try:
-                    result["email"] = await async_send_email(self.hass, o, title, report, **kwargs)
-                except EmailNotConfigured as err:
-                    result["email"] = {"error": str(err), "fallback": "persistent_notification"}
-                    # Not set up yet: put the report in HA's notifications instead.
-                    await self.hass.services.async_call(
-                        "persistent_notification", "create",
-                        {
-                            "title": title,
-                            "message": f"E-mail not sent: {err}. Configure → Report e-mail.\n\n"
-                            + summary_text(report, new_labels),
-                        },
-                        blocking=True,
-                    )
-            else:
-                await async_send(self.hass, target, title, report, **kwargs)
+            envelope = build_envelope(report, kind, title, new_labels, await self._version())
+            result = await async_upload(self.hass, o[CONF_HEARTBEAT_URL], envelope)
+            self.last_upload, self.last_upload_at = result, dt_util.utcnow()
+            self.async_update_listeners()
         except HomeAssistantError as err:
             if raise_errors:
                 raise
-            _LOGGER.error("Could not send the System Monitor report: %s", err)
+            _LOGGER.error("Could not prepare the System Monitor report: %s", err)
             return None
         except Exception:  # noqa: BLE001
             if raise_errors:
                 raise
-            _LOGGER.exception("Could not send the System Monitor report")
+            _LOGGER.exception("Could not prepare the System Monitor report")
             return None
         finally:
             self._sending = False
@@ -548,6 +527,14 @@ class SystemMonitorCoordinator(DataUpdateCoordinator[HealthData]):
             self._last_sent = dt_util.utcnow()
         self._save()
         return result
+
+    async def _version(self) -> str | None:
+        try:
+            from homeassistant.loader import async_get_integration
+
+            return str((await async_get_integration(self.hass, DOMAIN)).version)
+        except Exception:  # noqa: BLE001
+            return None
 
     # ---- events ----------------------------------------------------------
     def _fire_new_issue_events(self, data: HealthData) -> None:

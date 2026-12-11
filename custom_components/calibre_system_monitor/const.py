@@ -90,7 +90,6 @@ DEFAULT_SCAN_IGNORED_FILES: Final = [
 ]
 
 # ---- Scheduled report ----
-CONF_REPORT_ACTION: Final = "report_notify_action"
 CONF_REPORT_TITLE: Final = "report_title"
 CONF_INSTANCE_NAME: Final = "instance_name"
 CONF_REPORT_DAILY: Final = "report_daily"
@@ -99,11 +98,12 @@ CONF_REPORT_SKIP_CLEAN: Final = "report_skip_if_clean"
 CONF_REPORT_ON_NEW: Final = "report_on_new"
 CONF_REPORT_NEW_CATEGORIES: Final = "report_new_categories"
 CONF_REPORT_MIN_GAP: Final = "report_min_gap_hours"
-CONF_REPORT_HTML: Final = "report_html"
 CONF_REPORT_INCLUDE_UNAVAILABLE: Final = "report_include_unavailable"
 CONF_REPORT_SYSTEM_INFO: Final = "report_system_info"
 CONF_REPORT_WAN_IP: Final = "report_wan_ip"
 
+# Pulse (pulse.calibreliving.ca): one address per site. The heartbeat calls it (GET) every few
+# minutes and reports are uploaded to it (POST, JSON). The option keys keep their old names.
 CONF_HEARTBEAT_ENABLED: Final = "heartbeat_enabled"
 CONF_HEARTBEAT_URL: Final = "heartbeat_url"
 CONF_HEARTBEAT_INTERVAL: Final = "heartbeat_interval"
@@ -125,17 +125,11 @@ SYSTEM_THRESHOLDS: Final = {
     "sys_backup_warn_days": 2,
     "sys_backup_bad_days": 7,
 }
-# Built-in e-mail (SMTP), e.g. Brevo: smtp-relay.brevo.com:587 with STARTTLS.
-REPORT_ACTION_EMAIL: Final = "email"
-CONF_SMTP_HOST: Final = "smtp_host"
-CONF_SMTP_PORT: Final = "smtp_port"
-CONF_SMTP_ENCRYPTION: Final = "smtp_encryption"
-CONF_SMTP_USERNAME: Final = "smtp_username"
-CONF_SMTP_PASSWORD: Final = "smtp_password"
-CONF_SMTP_SENDER: Final = "smtp_sender"
-CONF_SMTP_SENDER_NAME: Final = "smtp_sender_name"
-CONF_SMTP_RECIPIENTS: Final = "smtp_recipients"
-SMTP_ENCRYPTIONS: Final = ("starttls", "tls", "none")
+# Options from before reports went to Pulse (e-mail and notify actions); removed on start-up.
+LEGACY_OPTIONS: Final = (
+    "report_notify_action", "report_html", "smtp_host", "smtp_port", "smtp_encryption", "smtp_username",
+    "smtp_password", "smtp_sender", "smtp_sender_name", "smtp_recipients",
+)
 
 REPORT_CATEGORIES: Final = (
     "offline_device", "battery", "stale", "missing_entity", "missing_action", "unavailable",
@@ -206,7 +200,6 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_SCAN_IGNORED_FILES: DEFAULT_SCAN_IGNORED_FILES,
     CONF_SCAN_SKIP_DISABLED_AUTOMATIONS: True,
     # scheduled report
-    CONF_REPORT_ACTION: "notify.persistent_notification",
     CONF_REPORT_TITLE: NAME + " report",
     CONF_INSTANCE_NAME: "",  # empty: use the home name from Settings → System → General
     CONF_REPORT_DAILY: True,
@@ -215,7 +208,6 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_REPORT_ON_NEW: True,
     CONF_REPORT_NEW_CATEGORIES: ["offline_device", "battery", "stale", "missing_entity", "missing_action"],
     CONF_REPORT_MIN_GAP: 6,
-    CONF_REPORT_HTML: True,
     CONF_REPORT_INCLUDE_UNAVAILABLE: True,
     CONF_REPORT_SYSTEM_INFO: True,
     CONF_REPORT_WAN_IP: True,
@@ -224,14 +216,6 @@ DEFAULT_OPTIONS: Final[dict] = {
     CONF_HEARTBEAT_URL: "",
     CONF_HEARTBEAT_INTERVAL: 1,
     CONF_HEARTBEAT_DOWN_CATEGORIES: [],
-    CONF_SMTP_HOST: "smtp-relay.brevo.com",
-    CONF_SMTP_PORT: 587,
-    CONF_SMTP_ENCRYPTION: "starttls",
-    CONF_SMTP_USERNAME: "",
-    CONF_SMTP_PASSWORD: "",
-    CONF_SMTP_SENDER: "no-reply@calibreliving.ca",
-    CONF_SMTP_SENDER_NAME: "Calibre System Monitor",
-    CONF_SMTP_RECIPIENTS: [],
 }
 
 # Max list items kept in a sensor's attributes (the full list is in the report).

@@ -22,7 +22,7 @@ It brings together ideas from [Unavailable Entities Sensor](https://github.com/j
 Then go to **Settings → Devices & services → Add integration → Calibre Intelligent Living - System Monitor**. Setup asks two things:
 
 1. **Site name** (e.g. *Calibre Office*, defaults to the home name) and the low-battery threshold (default 10 %; change it any time later with the *Low battery threshold* control on the System Monitor device).
-2. **Report e-mail**: the Brevo SMTP login, SMTP key and the addresses to send to. The server defaults to Brevo and the sender to `no-reply@calibreliving.ca`. The login is tested before the integration is created. Leave the username empty to skip e-mail; reports then go to Home Assistant notifications until you add it under **Configure → E-mail server**.
+2. **Pulse address**: the customer's check-in address from [Pulse](https://pulse.calibreliving.ca) (the customer's page → *Check-in address*), like `https://pulse.calibreliving.ca/ping/<token>`. It is tested before the integration is created. The heartbeat calls it every minute and reports are uploaded to it. Leave it empty to add it later under **Configure → Pulse**.
 
 Everything lives in the integration's options, so a deploy is just *install, add integration, fill in the two screens*: no YAML. To adjust any check later, open the integration and choose **Configure**.
 
@@ -59,29 +59,31 @@ Attribute lists hold at most 100 items and are not stored in the recorder databa
   - `create_file: true` writes `/config/calibre_system_monitor_report.txt`.
   - `notify_action: notify.mobile_app_x` sends the report as a notification, split into chunks.
 
-## Report e-mail (daily or as needed)
+## Reports (daily or as needed) go to Pulse
 
-Under **Configure → Report e-mail**:
+Reports are uploaded to **Pulse**, to the same address the heartbeat uses, and appear on the customer's page there (latest report, plus earlier ones for 90 days). There is no e-mail. Under **Configure → Reports**:
 
-- **Send with**: any notify action. For e-mail, add an e-mail notifier first, then pick its `notify.<name>` action here. Google Mail (Settings → Devices & services → Add integration → Google Mail) and SMTP both work; the right HTML format is chosen automatically. Until then the report goes to Home Assistant's notifications.
 - **Daily report** at a set time, skipped when there are no issues (optional).
 - **As needed**: a report is sent when new issues appear (offline devices, low batteries, stale devices and missing references by default). Each issue is reported once, and again only if it clears and comes back. New issues found within the minimum gap (default 6 h) wait and go out together.
-- E-mail notifiers get a formatted HTML report with a plain-text copy; turn **Formatted (HTML) e-mail** off for push notifications, which then get a short summary.
+- **Send report now** (button on the System Monitor device, or the `send_report` action) uploads one straight away.
 
-### Built-in e-mail (Brevo or any SMTP server)
+If Pulse can't be reached, the upload is retried twice (after 15 s and 60 s) and then dropped quietly: no notification. The result of the last upload is in the `last_report_upload`, `last_report_uploaded` and `last_report_error` attributes of `sensor.calibre_monitor_last_heartbeat`.
 
-No e-mail integration is needed: pick **E-mail (built-in sender)** under *Send with*, then fill in **Configure → E-mail server**. For a free [Brevo](https://www.brevo.com) account:
+The upload is gzip-compressed JSON (format version 1), sent as `Content-Type: application/gzip`:
 
-| Field | Value |
-|---|---|
-| Server | `smtp-relay.brevo.com` |
-| Port / Encryption | `587` / STARTTLS |
-| Username | the SMTP login from Brevo → SMTP & API → SMTP |
-| Password | an SMTP key generated on the same page |
-| From address | an address verified in Brevo (Senders, domains & dedicated IPs) |
-| Send to | one or more addresses |
+```json
+{"pulse_report": 1, "kind": "daily | as_needed | follow_up | manual", "title": "[Site] … report",
+ "integration_version": "1.16.0", "new_items": ["Offline: Hallway motion (zha, Hallway)"],
+ "report": {"total_issues": 3, "counts": {}, "low_batteries": [], "offline_devices": [], "stale_devices": [],
+            "unavailable": [], "missing_entities": [], "missing_actions": [], "instance": "Site",
+            "url": "https://…", "startup_note": null, "repairs": [], "system": [{"label": "", "value": "", "level": "ok"}]}}
+```
 
-Every report names the Home Assistant it came from (in the subject `[Name] …` and at the top of the report, with a link to open it). Set it under Configure → **Site name**; left empty, it is the home name from Settings → System → General.
+Pulse ignores fields it doesn't know, so new ones can be added here first. Pulse's side is documented in its `src/reports.php`.
+
+Upgrading from 1.15 or earlier removes the old e-mail settings (including the SMTP key) on start-up.
+
+Every report names the Home Assistant it came from (in its title `[Name] …` and on the report in Pulse). Set it under Configure → **Site name**; left empty, it is the home name from Settings → System → General.
 
 Open items from *Settings → Repairs* (not the ones you ignored) are listed in a **Repairs** section, worst first, just above the System section.
 
@@ -89,33 +91,27 @@ Each report ends with a **System** section about the machine that sent it: Home 
 
 Values that need attention are marked amber (▲) or red (●), and listed together near the top of the report as *System needs attention*. Every limit can be changed under **Configure → System diagnostics**; the defaults are: disk over 80 % / 90 % used or under 5 GB free, RAM over 85 % / 95 %, swap over 50 %, 15-minute CPU load per core over 1 / 2, CPU over 75 / 85 °C, a database over 5 GB or over half the free disk, log errors since start, an unhealthy or unsupported Supervisor, no backup or the last one older than 2 / 7 days, and a WAN IP that could not be looked up.
 
-The report e-mail uses the Calibre Intelligent Living look (navy header with the logo embedded in the message, Cinzel/Montserrat type, gold accents).
+A report sent in the first minutes after a restart (while *Ignore unavailable during startup* is in effect) carries a note saying when Home Assistant restarted and when offline and unavailable counting resumes, since those counts are held back until then. A full report then follows on its own a minute after counting resumes (shown in Pulse as *Full, after restart*); several early reports share one follow-up.
 
-A report sent in the first minutes after a restart (while *Ignore unavailable during startup* is in effect) carries a note saying when Home Assistant restarted and when offline and unavailable counting resumes, since those counts are held back until then. A full report then follows on its own a minute after counting resumes (title ending *(full, after restart)*), sent the same way; several early reports share one follow-up.
+`calibre_system_monitor.send_report` uploads it right away.
 
-Until the login and key are filled in, reports go to Home Assistant's notifications with a note saying why.
+## Pulse (heartbeat and reports)
 
-`calibre_system_monitor.send_report` sends it right away (optionally with another `notify_action`).
+Configure → **Pulse** holds the customer's Pulse address. With **Send a heartbeat** on, it is called
+(GET) every few minutes, so Pulse marks the customer down and e-mails an alert when this Home Assistant,
+its machine or its internet connection stops. Keep the interval shorter than the customer's allowed gap
+in Pulse (1 minute is ideal). The address is tested when you save it.
 
-## Heartbeat (Uptime Kuma and other monitors)
+Each heartbeat adds `status` (up/down) and `msg` (a short summary such as `OK, 12 issue(s)`); Pulse shows
+the message on the customer's card. Under **Tell Pulse it's down when there are** you can pick issue
+categories (for example Offline devices): while there are any, the heartbeat says down with the reason.
+Pulse shows that but only marks a customer down when the heartbeats stop.
 
-Configure → **Heartbeat** calls a monitoring URL every few minutes, so an outside service alerts you
-when this Home Assistant, its machine or its internet connection stops.
+Reports are uploaded to the same address, even with the heartbeat off. An Uptime Kuma push URL
+(`/api/push/<token>`) still works for the heartbeat alone.
 
-**Uptime Kuma:** Add New Monitor → type **Push** → copy the Push URL
-(`https://your-kuma/api/push/<token>?status=up&msg=OK&ping=`) → paste it under Configure → Heartbeat →
-turn on **Send a heartbeat** and pick an interval. In Kuma set the monitor's heartbeat interval a bit
-longer than this one (for example 1 min here, 2 min in Kuma, or Kuma retries above 0).
-The URL is tested when you save it; a wrong token is refused.
-
-For a Kuma push URL the integration fills in `status`, `msg` (a short summary such as `OK, 12 issue(s)`)
-and `ping` (how long the previous call took). Under **Report as down when there are** you can pick
-issue categories (for example Offline devices): while there are any, Kuma shows the monitor as down
-with the reason. Leave it empty to report up for as long as Home Assistant runs.
-Any other URL (Healthchecks.io, Better Stack, cron monitors) is called as it is with a GET.
-
-While enabled, `sensor.calibre_monitor_last_heartbeat` shows when the monitor last answered, with
-`last_attempt`, `status_sent`, `message_sent` and `error` attributes. A failing call is logged once and
+While enabled, `sensor.calibre_monitor_last_heartbeat` shows when Pulse last answered, with
+`last_attempt`, `status_sent`, `message_sent`, `error` and the last report upload's attributes. A failing call is logged once and
 again when it works.
 
 ## Event

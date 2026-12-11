@@ -1,9 +1,9 @@
-"""Heartbeat: call a URL every few minutes so an outside monitor knows this site is alive.
+"""Heartbeat: call the Pulse address every few minutes so Pulse knows this site is alive.
 
-Made for Uptime Kuma push monitors (``https://kuma.example/api/push/<token>?status=up&msg=OK&ping=``)
-but works with any URL that accepts a GET (Healthchecks.io, Better Stack, cron monitors, ...).
-For a Kuma-style URL the ``status`` and ``msg`` query values are filled in; other URLs are
-called as they are.
+Made for Pulse (``https://pulse.calibreliving.ca/ping/<token>``): ``status`` (up/down) and
+``msg`` (a short summary of the issues) are added, and Pulse shows them on the customer's card.
+Reports are uploaded to the same address (see report_upload.py). Uptime Kuma push URLs
+(``/api/push/<token>``) get the same values; any other URL is called as it is.
 """
 
 from __future__ import annotations
@@ -46,9 +46,9 @@ CATEGORY_NAMES = {
 
 
 def build_url(url: str, status: str, msg: str, ping_ms: int | None) -> str:
-    """Fill in status/msg/ping for a Kuma-style push URL; leave other URLs alone."""
+    """Fill in status/msg/ping for a Pulse or Kuma-style push URL; leave other URLs alone."""
     parsed = URL(url)
-    if "/api/push/" not in parsed.path and "status" not in parsed.query:
+    if "/ping/" not in parsed.path and "/api/push/" not in parsed.path and "status" not in parsed.query:
         return url
     query = dict(parsed.query)
     query["status"] = status
